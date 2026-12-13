@@ -4,6 +4,7 @@ const { Server } = require('socket.io');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const crypto = require('crypto');
 
 const app = express();
 const server = http.createServer(app);
@@ -67,7 +68,7 @@ function createRoom(hostSocketId, hostName) {
   do { code = generateRoomCode(); } while (rooms[code]);
   rooms[code] = {
     code,
-    players: [{ id: hostSocketId, name: hostName || '房主', seat: 0 }],
+    players: [{ id: hostSocketId, name: hostName || '房主', seat: 0, token: crypto.randomUUID() }],
     hostId: hostSocketId,
     state: 'waiting',
     game: null,
@@ -94,6 +95,106 @@ function createRoom(hostSocketId, hostName) {
     weiBufanSkipUsed: false,
   };
   return code;
+}
+
+// ============ INPUT / SEATS / PRESENCE ============
+const BURN_HOLD_MS = 5 * 1000;          // 烧牌后续烧前的强制等待，留给别人解烧/反烧
+const WAITING_GRACE_MS = 60 * 1000;       // 等待房里掉线，座位保留 1 分钟
+const EMPTY_ROOM_TTL_MS = 10 * 60 * 1000; // 对局中真人全掉线，房间保留 10 分钟
+
+// 昵称会被前端拼进 HTML，这里统一去掉标记字符并限长。
+// 烧牌者在等待期内还剩多少毫秒不能续烧。
+function burnHoldLeft(game, seat) {
+  if (!game || game.currentPlayer !== seat || !game.activeBurns?.[seat] || game.tablePlay?.player !== seat) return 0;
+  return Math.max(0, (game.burnHoldUntil || 0) - Date.now());
+}
+
+function cleanName(name, fallback) {
+  if (typeof name !== 'string') return fallback;
+  return name.replace(/[<>&"'`\\\u0000-\u001f]/g, '').trim().slice(0, 8) || fallback;
+}
+
+function cleanIds(ids) {
+  return Array.isArray(ids) ? ids.filter(Number.isInteger).slice(0, 324) : [];
+}
+
+function freeSeat(room) {
+  return [0,1,2,3,4,5].find(s => !room.players.some(p => p.seat === s)) ?? -1;
+}
+
+function addPlayer(room, player) {
+  room.players.push(player);
+  room.players.sort((a, b) => a.seat - b.seat);
+}
+
+function publicPlayers(room) {
+  return room.players.map(p => ({ name: p.name, seat: p.seat, isBot: !!p.isBot, offline: !!p.offline }));
+}
+
+function hostSeat(room) {
+  return room.players.find(p => p.id === room.hostId)?.seat ?? -1;
+}
+
+function broadcastPlayers(room) {
+  io.to(room.code).emit('player_list', { players: publicPlayers(room), hostSeat: hostSeat(room) });
+}
+
+function hasOnlineHuman(room) {
+  return room.players.some(p => !p.isBot && !p.offline);
+}
+
+// 房主掉线时把房主交给在线真人。
+function ensureOnlineHost(room) {
+  const host = room.players.find(p => p.id === room.hostId);
+  if (host && !host.offline) return;
+  const next = room.players.find(p => !p.isBot && !p.offline);
+  if (next) room.hostId = next.id;
+}
+
+function destroyRoom(room) {
+  clearTurnTimer(room);
+  clearReturnTimer(room);
+  clearBotTimer(room);
+  clearTimeout(room.seriesTimer);
+  clearTimeout(room.emptyTimer);
+  delete rooms[room.code];
+}
+
+function scheduleNextRound(room) {
+  clearTimeout(room.seriesTimer);
+  room.seriesTimer = setTimeout(() => {
+    room.seriesTimer = null;
+    if (rooms[room.code] === room && room.state === 'gameover' && room.players.length === 6) startRound(room);
+  }, 5000);
+}
+
+function shouldContinueSeries(room) {
+  return room.seriesMode === 'unlimited' || room.seriesCompleted < 5;
+}
+
+// 没有真人在线时暂停计时，有人回来再接着打。
+function pauseRoom(room) {
+  clearTurnTimer(room);
+  clearReturnTimer(room);
+  clearBotTimer(room);
+  clearTimeout(room.seriesTimer);
+  room.seriesTimer = null;
+  room.paused = true;
+  clearTimeout(room.emptyTimer);
+  room.emptyTimer = setTimeout(() => destroyRoom(room), room.state === 'waiting' ? WAITING_GRACE_MS : EMPTY_ROOM_TTL_MS);
+}
+
+function resumeRoom(room) {
+  clearTimeout(room.emptyTimer);
+  room.emptyTimer = null;
+  if (!room.paused) return;
+  room.paused = false;
+  if (room.state === 'playing') {
+    if (getCurrentReturnTask(room.game)) scheduleReturnTimer(room);
+    else scheduleTurnTimer(room);
+  } else if (room.state === 'gameover' && shouldContinueSeries(room) && room.players.length === 6) {
+    scheduleNextRound(room);
+  }
 }
 
 const BOT_NAMES = ['阿海机', '小陈机', '老张机', '阿勇机', '小梁机', '阿哲机'];
@@ -164,8 +265,8 @@ function fillBotsForRoom(room) {
   if (!room) return;
   room.botMode = true;
   while (room.players.length < 6) {
-    const seat = room.players.length;
-    room.players.push({
+    const seat = freeSeat(room);
+    addPlayer(room, {
       id: `bot:${room.code}:${seat}`,
       name: BOT_NAMES[seat % BOT_NAMES.length],
       seat,
@@ -301,8 +402,9 @@ function buildNaojiCandidates(game, seat) {
   for (const card of game.playedPool || []) {
     candidates.push({ source: 'pool', fromSeat: -1, card: cloneCard(card) });
   }
-  const preferred = candidates.filter(item => item.card.rank >= 10);
-  return preferred.length ? preferred : candidates;
+  const movable = candidates.filter(item => item.card.rank !== 3); // 3 不因技能转手
+  const preferred = movable.filter(item => item.card.rank >= 10);
+  return preferred.length ? preferred : movable;
 }
 
 function removeOneCardById(cards, id) {
@@ -329,13 +431,13 @@ function findHonestTeammate(room, seat) {
   const teammates = getTeamSeats(seat).filter(s => s !== seat && !game.finished[s]);
   for (const s of teammates) {
     const name = (room.players.find(p => p.seat === s)?.name || '').trim();
-    if (HONEST_TEAMMATE_NAMES.includes(name) && (game.hands[s]?.length || 0) > 0) return s;
+    if (HONEST_TEAMMATE_NAMES.includes(name) && (game.hands[s] || []).some(c => c.rank !== 3)) return s;
   }
   return -1;
 }
 
 function getAnyLowestCard(hand) {
-  return [...(hand || [])].sort((a, b) => (a.rank !== b.rank) ? a.rank - b.rank : a.suit - b.suit)[0] || null;
+  return (hand || []).filter(c => c.rank !== 3).sort((a, b) => (a.rank !== b.rank) ? a.rank - b.rank : a.suit - b.suit)[0] || null;
 }
 
 function applyNaojiPenalty(room, fromSeat, toSeat) {
@@ -626,8 +728,9 @@ function scheduleTurnTimer(room) {
   ensureTurnSeatValid(room);
   const game = room.game;
   if (game.currentPlayer < 0 || game.finished[game.currentPlayer]) return;
-  game.turnEndsAt = Date.now() + 20000;
-  room.turnTimer = setTimeout(() => handleTurnTimeout(room), 20050);
+  const hold = burnHoldLeft(game, game.currentPlayer); // 等待时间不占出牌时间
+  game.turnEndsAt = Date.now() + hold + 20000;
+  room.turnTimer = setTimeout(() => handleTurnTimeout(room), hold + 20050);
 }
 
 function handleTurnTimeout(room) {
@@ -1123,7 +1226,7 @@ function isGoujiPlay(cards, thresholdOverride = null) {
 
 function isShaoPlay(cards) {
   const a = analyzePlay(cards);
-  return !!a && !a.specialOnly && a.hasJoker;
+  return !!a && a.hasJoker; // 带王就能烧，纯王也算；纯 2 不算
 }
 
 function compareMixedPlay(a, t) {
@@ -1716,6 +1819,13 @@ function buildBuyFourTasks(hands) {
   return { tasks, logs };
 }
 
+// 买4阶段会借用 currentPlayer 指向买家，全部处理完要还给本局首出人。
+function finishBuyFourStep(room) {
+  const game = room.game;
+  if (!getCurrentBuyFourTask(game)) game.currentPlayer = game.roundStarter;
+  scheduleTurnTimer(room);
+}
+
 function finalizeBuyFourTask(room, task, take) {
   const game = room?.game;
   if (!game || !task) return false;
@@ -1724,7 +1834,7 @@ function finalizeBuyFourTask(room, task, take) {
     task.done = true;
     task.skipped = true;
     log.push({ buyer: task.buyer, seller: task.seller, paid: '无', got: '4', note: '主动跳过买4' });
-    scheduleTurnTimer(room);
+    finishBuyFourStep(room);
     return true;
   }
 
@@ -1735,7 +1845,7 @@ function finalizeBuyFourTask(room, task, take) {
     task.done = true;
     task.skipped = true;
     log.push({ buyer: task.buyer, seller: task.seller, paid: '无', got: '4', note: '卖家已无4，自动跳过' });
-    scheduleTurnTimer(room);
+    finishBuyFourStep(room);
     return true;
   }
 
@@ -1754,7 +1864,7 @@ function finalizeBuyFourTask(room, task, take) {
   sortHand(game.hands[task.seller]);
   task.done = true;
   log.push({ buyer: task.buyer, seller: task.seller, paid: paidText, got: '4' });
-  scheduleTurnTimer(room);
+  finishBuyFourStep(room);
   return true;
 }
 
@@ -1835,7 +1945,7 @@ function getStateForPlayer(room, seat) {
     isGoujiMode: game.isGoujiMode,
     goujiPair: game.goujiPair,
     playerActions: game.playerActions,
-    players: room.players.map(p => ({ name: p.name, seat: p.seat })),
+    players: publicPlayers(room),
     isHost: room.hostId === me?.id,
     canKaiDian: game.canKaiDian,
     openedDian: game.openedDian,
@@ -1850,6 +1960,7 @@ function getStateForPlayer(room, seat) {
     turnRemainingMs: Math.max(0, (game.turnEndsAt || 0) - Date.now()),
     returnRemainingMs: Math.max(0, (game.returnEndsAt || 0) - Date.now()),
     turnEndsAt: game.turnEndsAt || 0,
+    burnHoldRemainingMs: burnHoldLeft(game, game.currentPlayer),
     playedPoolCount: (game.playedPool || []).length,
     noHeadSeat: getNoHeadSeat(game),
     isChaosPhase: isChaosPhase(game),
@@ -1906,11 +2017,13 @@ function getPlayedPoolStats(game) {
 
 function getSoundCueForLastAction(room, seat, result = null) {
   if (result?.autoKind === 'kaidian' || result?.autoKind === 'autokaidian') return 'kaidian';
-  if (result?.autoKind === 'normal4') return 'play';
+  if (result?.autoKind === 'normal4') return 'normal4';
   const act = room?.game?.playerActions?.[seat];
-  if (act?.type === 'pass' || act?.type === 'yield') return 'pass';
+  if (act?.type === 'pass') return 'pass';
+  if (act?.type === 'yield') return 'yield';
   if (!act || act.type !== 'play') return 'play';
-  if (act.isShao || act.isFanShao) return 'burn';
+  if (act.isFanShao) return 'fanshao';
+  if (act.isShao) return 'burn';
   if (act.isJieShao) return 'jieshao';
   if (act.cards && isGoujiPlay(act.cards)) return 'gouji';
   return 'play';
@@ -2005,7 +2118,7 @@ function scheduleBotAction(room) {
     (currentBuyFourTask && isBotSeat(room, currentBuyFourTask.buyer)) ||
     isBotSeat(room, game.currentPlayer);
   if (!shouldRun) return;
-  room.botTimer = setTimeout(() => runBotStep(room), 450);
+  room.botTimer = setTimeout(() => runBotStep(room), burnHoldLeft(game, game.currentPlayer) + 450);
 }
 
 function broadcastState(room) {
@@ -2053,35 +2166,28 @@ function finishGame(room) {
   clearBotTimer(room);
   room.state = 'gameover';
   room.seriesCompleted++;
-  const continueSeries = room.seriesMode === 'unlimited' || room.seriesCompleted < 5;
+  const continueSeries = shouldContinueSeries(room);
   const nextRoundAt = continueSeries && room.players.length === 6 ? Date.now() + 5000 : 0;
   resolveRoundEffects(room);
   settleDianTributes(room);
   room.pendingTribute = computePendingTribute(room.game.rankings);
   room.nextStarterSeat = room.game.rankings?.[5] ?? -1;
   const equipGrant = grantConsolationEquipment(room);
-  room.players.forEach(p => {
-    io.to(p.id).emit('game_over', {
-      rankings: room.game.rankings,
-      winningTeam: room.game.winningTeam,
-      remainingCounts: room.game.remainingCounts || room.game.hands.map(h => h.length),
-      seriesMode: room.seriesMode,
-      seriesCompleted: room.seriesCompleted,
-      nextRoundDelayMs: nextRoundAt ? 5000 : 0,
-      players: room.players.map(pp => ({ name: pp.name, seat: pp.seat })),
-    });
-  });
+  room.lastResult = {
+    rankings: room.game.rankings,
+    winningTeam: room.game.winningTeam,
+    remainingCounts: room.game.remainingCounts || room.game.hands.map(h => h.length),
+    seriesMode: room.seriesMode,
+    seriesCompleted: room.seriesCompleted,
+    nextRoundDelayMs: nextRoundAt ? 5000 : 0,
+    players: publicPlayers(room),
+  };
+  room.players.forEach(p => io.to(p.id).emit('game_over', room.lastResult));
   if (equipGrant) {
     const seatName = room.players.find(p => p.seat === equipGrant.seat)?.name || `${equipGrant.seat + 1}号`;
     io.to(room.code).emit('toast_msg', { msg: `${seatName} 垫底获得装备卡：${equipGrant.item.name}，下一局生效` });
   }
-  if (nextRoundAt) {
-    clearTimeout(room.seriesTimer);
-    room.seriesTimer = setTimeout(() => {
-      room.seriesTimer = null;
-      if (rooms[room.code] === room && room.state === 'gameover' && room.players.length === 6) startRound(room);
-    }, 5000);
-  }
+  if (nextRoundAt) scheduleNextRound(room);
 }
 
 function executeFourChoice(room, seat, cards, kind = 'normal4') {
@@ -2161,7 +2267,7 @@ function processPlay(room, seat, cardIds, playMode = 'normal') {
   const isOppositeResponse = !!prevPlay && respondingToBurn && seat === burnOppSeat;
   const isVictimFanShao = !!prevPlay && respondingToBurn && seat === burnVictimSeat;
   const isOtherBurnTakeover = !!prevPlay && respondingToBurn && canSeatTakeOverBurn(game, prevPlay.player, seat);
-  const specialOnlyBypass = !!prevPlay && !respondingToBurn && !isResponderOpposite(prevPlay.player, seat) && goujiRestricted && isSpecialOnlyPlay(analyzed);
+  const specialOnlyBypass = !!prevPlay && !respondingToBurn && !isResponderOpposite(prevPlay.player, seat) && goujiRestricted && isSpecialOnlyPlay(analyzed) && !analyzed.hasJoker;
   const isBurnResponse = !!prevPlay && activeSeats(game).length >= 5 && (
     (respondingToBurn && isVictimFanShao) ||
     (respondingToBurn && isOtherBurnTakeover) ||
@@ -2230,6 +2336,7 @@ function processPlay(room, seat, cardIds, playMode = 'normal') {
 
   if (game.activeBurns?.[seat]) {
     game.currentPlayer = seat;
+    game.burnHoldUntil = getEligibleRespondersToBurn(game, seat).length ? Date.now() + BURN_HOLD_MS : 0;
     return { ok: true };
   }
 
@@ -2455,67 +2562,135 @@ io.on('connection', (socket) => {
   let currentRoom = null;
   let currentSeat = -1;
 
-  socket.on('create_room', ({ name, seriesMode }) => {
-    const code = createRoom(socket.id, name || '房主');
-    rooms[code].seriesMode = seriesMode === 'unlimited' ? 'unlimited' : 'five';
-    currentRoom = code;
-    currentSeat = 0;
-    socket.join(code);
-    socket.emit('room_joined', {
-      code,
-      seat: 0,
-      seriesMode: rooms[code].seriesMode,
-      players: rooms[code].players.map(p => ({ name: p.name, seat: p.seat })),
+  // 所有事件统一入口：缺参数或类型不对都不能让进程退出；被新连接顶掉的旧连接不能再操作。
+  const ENTRY_EVENTS = ['create_room', 'create_bot_room', 'join_room', 'rejoin', 'disconnect'];
+  function on(event, handler) {
+    socket.on(event, (payload) => {
+      try {
+        if (!ENTRY_EVENTS.includes(event)
+          && rooms[currentRoom]?.players.find(p => p.seat === currentSeat)?.id !== socket.id) return;
+        handler(payload && typeof payload === 'object' ? payload : {});
+      } catch (err) {
+        console.error(`[${event}]`, err);
+      }
     });
+  }
+
+  function enterRoom(room, player, extra = {}) {
+    currentRoom = room.code;
+    currentSeat = player.seat;
+    socket.join(room.code);
+    socket.emit('room_joined', {
+      code: room.code,
+      seat: player.seat,
+      token: player.token,
+      isHost: room.hostId === socket.id,
+      hostSeat: hostSeat(room),
+      seriesMode: room.seriesMode,
+      players: publicPlayers(room),
+      ...extra,
+    });
+  }
+
+  // 同一个连接换房间时，先把旧座位按掉线处理。
+  function leaveCurrentRoom() {
+    const room = rooms[currentRoom];
+    const me = room?.players.find(p => p.id === socket.id);
+    currentRoom = null;
+    currentSeat = -1;
+    if (!me) return;
+    me.offline = true;
+    if (room.state === 'waiting') {
+      room.players = room.players.filter(p => p !== me);
+    }
+    if (!hasOnlineHuman(room)) {
+      if (room.state === 'waiting' && !room.players.some(p => !p.isBot)) destroyRoom(room);
+      else pauseRoom(room);
+      return;
+    }
+    ensureOnlineHost(room);
+    broadcastPlayers(room);
+  }
+
+  on('create_room', ({ name, seriesMode }) => {
+    leaveCurrentRoom();
+    const room = rooms[createRoom(socket.id, cleanName(name, '房主'))];
+    room.seriesMode = seriesMode === 'unlimited' ? 'unlimited' : 'five';
+    enterRoom(room, room.players[0]);
   });
 
-  socket.on('create_bot_room', ({ name, seriesMode }) => {
-    const code = createRoom(socket.id, name || '房主');
-    rooms[code].seriesMode = seriesMode === 'unlimited' ? 'unlimited' : 'five';
-    fillBotsForRoom(rooms[code]);
-    currentRoom = code;
-    currentSeat = 0;
-    socket.join(code);
-    const players = rooms[code].players.map(p => ({ name: p.name, seat: p.seat, isBot: !!p.isBot }));
-    socket.emit('room_joined', { code, seat: 0, players, seriesMode: rooms[code].seriesMode });
-    io.to(code).emit('player_list', { players });
+  on('create_bot_room', ({ name, seriesMode }) => {
+    leaveCurrentRoom();
+    const room = rooms[createRoom(socket.id, cleanName(name, '房主'))];
+    room.seriesMode = seriesMode === 'unlimited' ? 'unlimited' : 'five';
+    fillBotsForRoom(room);
+    enterRoom(room, room.players[0]);
+    broadcastPlayers(room);
   });
 
-  socket.on('join_room', ({ code, name }) => {
-    const room = rooms[(code || '').toUpperCase()];
+  on('join_room', ({ code, name }) => {
+    const room = rooms[typeof code === 'string' ? code.toUpperCase() : ''];
     if (!room) return socket.emit('error_msg', { msg: '房间不存在！' });
     if (room.state === 'playing') return socket.emit('error_msg', { msg: '游戏已开始！' });
-    if (room.players.length >= 6) return socket.emit('error_msg', { msg: '房间已满！' });
+    if (room.players.some(p => p.id === socket.id)) return;
+    if (freeSeat(room) < 0) return socket.emit('error_msg', { msg: '房间已满！' });
 
-    const seat = room.players.length;
-    room.players.push({ id: socket.id, name: name || ('玩家' + (seat + 1)), seat });
-    currentRoom = room.code;
-    currentSeat = seat;
-    socket.join(currentRoom);
-
-    const playerList = room.players.map(p => ({ name: p.name, seat: p.seat }));
-    socket.emit('room_joined', { code: currentRoom, seat, players: playerList, seriesMode: room.seriesMode });
-    io.to(currentRoom).emit('player_list', { players: playerList });
+    leaveCurrentRoom();
+    const seat = freeSeat(room);
+    const player = { id: socket.id, name: cleanName(name, '玩家' + (seat + 1)), seat, token: crypto.randomUUID() };
+    addPlayer(room, player);
+    resumeRoom(room);
+    ensureOnlineHost(room);
+    enterRoom(room, player);
+    broadcastPlayers(room);
   });
 
-  socket.on('start_game', () => {
+  // 掉线重连：凭进房时发的 token 拿回原座位。takeover 表示同一页面的自动重连。
+  on('rejoin', ({ code, token, takeover }) => {
+    const room = rooms[typeof code === 'string' ? code.toUpperCase() : ''];
+    const player = room?.players.find(p => typeof token === 'string' && p.token === token);
+    if (!player) return socket.emit('rejoin_failed', { msg: '原来的房间已经关闭' });
+    if (!player.offline && player.id !== socket.id && !takeover) {
+      return socket.emit('rejoin_failed', { msg: '这个座位正在别的页面上使用' });
+    }
+
+    const oldId = player.id;
+    player.id = socket.id;
+    player.offline = false;
+    clearTimeout(player.graceTimer);
+    if (room.hostId === oldId) room.hostId = socket.id;
+    if (room.secretUsers.delete(oldId)) room.secretUsers.add(socket.id);
+    if (room.countViewers.delete(oldId)) room.countViewers.add(socket.id);
+    resumeRoom(room);
+    ensureOnlineHost(room);
+    enterRoom(room, player, { rejoined: true, state: room.state });
+    broadcastPlayers(room);
+    if (room.state === 'playing') broadcastState(room);
+    else if (room.state === 'gameover' && room.lastResult) {
+      socket.emit('game_state', getStateForPlayer(room, player.seat));
+      socket.emit('game_over', { ...room.lastResult, nextRoundDelayMs: room.seriesTimer ? 5000 : 0 });
+    }
+  });
+
+  on('start_game', () => {
     const room = rooms[currentRoom];
     if (!room) return;
     if (room.hostId !== socket.id) return socket.emit('error_msg', { msg: '只有房主可以开始游戏' });
     if (room.players.length < 6) return socket.emit('error_msg', { msg: `需要6人才能开始！当前${room.players.length}人` });
 
     if (room.state !== 'waiting') return socket.emit('error_msg', { msg: '当前不能重复开始游戏' });
+    if (room.players.some(p => p.offline)) return socket.emit('error_msg', { msg: '有人掉线了，等他回来再开始' });
     startRound(room);
   });
 
-  socket.on('return_tribute', ({ cardIds }) => {
+  on('return_tribute', ({ cardIds }) => {
     const room = rooms[currentRoom];
     if (!room || !room.game) return;
     const task = getCurrentReturnTask(room.game);
     if (!task) return socket.emit('error_msg', { msg: '当前无需还贡' });
     if (task.owedBy !== currentSeat) return socket.emit('error_msg', { msg: '现在不是你还贡' });
     const hand = room.game.hands[currentSeat] || [];
-    const cards = takeCardsByIds(hand, cardIds || []);
+    const cards = takeCardsByIds(hand, cleanIds(cardIds));
     if (cards.length !== task.count) return socket.emit('error_msg', { msg: `请选择${task.count}张牌返还` });
     if (cards.some(c => c.rank === 3)) return socket.emit('error_msg', { msg: '3不能用来还贡' });
     if (cards.some(c => c.tributeReceived)) return socket.emit('error_msg', { msg: '收到的贡牌本局不能再被进贡/还贡' });
@@ -2524,7 +2699,7 @@ io.on('connection', (socket) => {
     broadcastState(room);
   });
 
-  socket.on('buy_four', () => {
+  on('buy_four', () => {
     const room = rooms[currentRoom];
     if (!room || !room.game) return;
     const task = getCurrentBuyFourTask(room.game);
@@ -2535,7 +2710,7 @@ io.on('connection', (socket) => {
     broadcastState(room);
   });
 
-  socket.on('skip_buy_four', () => {
+  on('skip_buy_four', () => {
     const room = rooms[currentRoom];
     if (!room || !room.game) return;
     const task = getCurrentBuyFourTask(room.game);
@@ -2546,10 +2721,12 @@ io.on('connection', (socket) => {
     broadcastState(room);
   });
 
-  socket.on('play_cards', ({ cardIds, mode }) => {
+  on('play_cards', ({ cardIds, mode }) => {
     const room = rooms[currentRoom];
     if (!room || !room.game) return;
-    const result = processPlay(room, currentSeat, cardIds || [], mode || 'normal');
+    const hold = burnHoldLeft(room.game, currentSeat);
+    if (hold > 0) return socket.emit('error_msg', { msg: `等别人解烧/反烧，${Math.ceil(hold / 1000)} 秒后才能续烧` });
+    const result = processPlay(room, currentSeat, cleanIds(cardIds), mode || 'normal');
     if (!result.ok) return socket.emit('error_msg', { msg: result.msg });
     if (result.gameOver) return finishGame(room);
     io.to(currentRoom).emit('sound_cue', { type: getSoundCueForLastAction(room, currentSeat, result) });
@@ -2564,7 +2741,7 @@ io.on('connection', (socket) => {
     broadcastState(room);
   });
 
-  socket.on('pass', () => {
+  on('pass', () => {
     const room = rooms[currentRoom];
     if (!room || !room.game) return;
     const result = processPass(room, currentSeat);
@@ -2575,17 +2752,17 @@ io.on('connection', (socket) => {
     broadcastState(room);
   });
 
-  socket.on('let_teammate', () => {
+  on('let_teammate', () => {
     const room = rooms[currentRoom];
     if (!room || !room.game) return;
     const result = processLet(room, currentSeat);
     if (!result.ok) return socket.emit('error_msg', { msg: result.msg });
-    io.to(currentRoom).emit('sound_cue', { type: 'pass' });
+    io.to(currentRoom).emit('sound_cue', { type: 'yield' });
     scheduleTurnTimer(room);
     broadcastState(room);
   });
 
-  socket.on('naoji', () => {
+  on('naoji', () => {
     const room = rooms[currentRoom];
     if (!room || !room.game) return;
     const result = processNaoji(room, currentSeat);
@@ -2596,7 +2773,7 @@ io.on('connection', (socket) => {
       ? `${who} 发动孬急，从已出牌区摸到 ${cardText(result.card)}`
       : `${who} 发动孬急，从 ${result.sourceName} 手里摸到 ${cardText(result.card)}`;
     io.to(currentRoom).emit('toast_msg', { msg: baseMsg });
-    io.to(currentRoom).emit('sound_cue', { type: 'secret' });
+    io.to(currentRoom).emit('sound_cue', { type: 'naoji' });
     if (hasEquip(room, currentSeat, 'zishujing')) {
       io.to(currentRoom).emit('toast_msg', { msg: `🍠 紫薯精附体：${who} 孬急得手！` });
     }
@@ -2628,7 +2805,7 @@ io.on('connection', (socket) => {
     broadcastState(room);
   });
 
-  socket.on('grab', () => {
+  on('grab', () => {
     const room = rooms[currentRoom];
     if (!room || !room.game) return;
     const result = processGrab(room, currentSeat);
@@ -2664,7 +2841,7 @@ io.on('connection', (socket) => {
     broadcastState(room);
   });
 
-  socket.on('peek_neighbors', () => {
+  on('peek_neighbors', () => {
     const room = rooms[currentRoom];
     if (!room || !room.game) return;
     const result = processPeek(room, currentSeat);
@@ -2678,7 +2855,7 @@ io.on('connection', (socket) => {
       sides: result.sides,
     });
     io.to(currentRoom).emit('toast_msg', { msg: `${who} 发动了验牌` });
-    io.to(currentRoom).emit('sound_cue', { type: 'secret' });
+    io.to(currentRoom).emit('sound_cue', { type: 'peek' });
     if (hasEquip(room, currentSeat, 'zishujing')) {
       io.to(currentRoom).emit('toast_msg', { msg: `🍠 紫薯精附体：${who} 验牌得手！` });
     }
@@ -2710,10 +2887,10 @@ io.on('connection', (socket) => {
     broadcastState(room);
   });
 
-  socket.on('jiang_throw', ({ cardIds }) => {
+  on('jiang_throw', ({ cardIds }) => {
     const room = rooms[currentRoom];
     if (!room || !room.game) return;
-    const result = processJiangThrow(room, currentSeat, cardIds || []);
+    const result = processJiangThrow(room, currentSeat, cleanIds(cardIds));
     if (!result.ok) return socket.emit('error_msg', { msg: result.msg });
 
     socket.emit('toast_msg', { msg: `已发动扔牌，悄悄扔出 ${result.removedCount} 张` });
@@ -2747,7 +2924,7 @@ io.on('connection', (socket) => {
     broadcastState(room);
   });
 
-  socket.on('force_skip', () => {
+  on('force_skip', () => {
     const room = rooms[currentRoom];
     if (!room || !room.game) return;
     const game = room.game;
@@ -2779,13 +2956,14 @@ io.on('connection', (socket) => {
     const result = processPass(room, target);
     if (!result.ok) return socket.emit('error_msg', { msg: result.msg || '现在不能对TA使用「点名」' });
     room.weiBufanSkipUsed = true;
+    io.to(currentRoom).emit('sound_cue', { type: 'strike' });
     const targetName = room.players.find(p => p.seat === target)?.name || ('座位' + (target + 1));
     io.to(currentRoom).emit('toast_msg', { msg: `📣 ${me.name} 发动「点名」，强制 ${targetName} 跳过这一轮！（整局仅此一次）` });
     scheduleTurnTimer(room);
     broadcastState(room);
   });
 
-  socket.on('alpha_strike', () => {
+  on('alpha_strike', () => {
     const room = rooms[currentRoom];
     if (!room || !room.game) return;
     const game = room.game;
@@ -2816,6 +2994,7 @@ io.on('connection', (socket) => {
     sortHand(game.hands[actingSeat]);
     sortHand(game.hands[losingSeat]);
     game.alphaStrikeUsed[currentSeat] = true;
+    io.to(currentRoom).emit('sound_cue', { type: 'strike' });
 
     if (reflected) {
       io.to(currentRoom).emit('toast_msg', { msg: `🛡️ 老田金钟罩：${me.name} 的「阿尔法突袭」被弹开，反被老田抢走 ${cardText(grabbed[0])}，倒贴了一张 ${cardText(given[0])}` });
@@ -2825,7 +3004,7 @@ io.on('connection', (socket) => {
     broadcastState(room);
   });
 
-  socket.on('strategist_view_teammates', () => {
+  on('strategist_view_teammates', () => {
     const room = rooms[currentRoom];
     if (!room || !room.game) return;
     const result = processStrategistView(room, currentSeat);
@@ -2833,14 +3012,14 @@ io.on('connection', (socket) => {
     socket.emit('strategist_result', result);
   });
 
-  socket.on('set_series_mode', ({ mode } = {}) => {
+  on('set_series_mode', ({ mode } = {}) => {
     const room = rooms[currentRoom];
     if (!room || room.hostId !== socket.id || room.state !== 'waiting') return;
     room.seriesMode = mode === 'unlimited' ? 'unlimited' : 'five';
     io.to(room.code).emit('series_settings', { mode: room.seriesMode });
   });
 
-  socket.on('secret_unlock', ({ password } = {}) => {
+  on('secret_unlock', ({ password } = {}) => {
     const room = rooms[currentRoom];
     if (!room) return;
     if (password !== '765213830') return socket.emit('error_msg', { msg: '口令不正确' });
@@ -2850,21 +3029,21 @@ io.on('connection', (socket) => {
     if (room.game && room.state === 'playing') socket.emit('game_state', getStateForPlayer(room, currentSeat));
   });
 
-  socket.on('secret_counts', ({ enabled } = {}) => {
+  on('secret_counts', ({ enabled } = {}) => {
     const room = rooms[currentRoom];
     if (!room?.secretUsers.has(socket.id)) return;
     if (enabled) room.countViewers.add(socket.id); else room.countViewers.delete(socket.id);
     if (room.game && room.state === 'playing') socket.emit('game_state', getStateForPlayer(room, currentSeat));
   });
 
-  socket.on('cheat_toggle', () => {
+  on('cheat_toggle', () => {
     const room = rooms[currentRoom];
     if (!room || room.hostId !== socket.id || !room.secretUsers.has(socket.id)) return;
     room.cheatArmed = !room.cheatArmed;
     socket.emit('cheat_status', { armed: room.cheatArmed });
   });
 
-  socket.on('restart_game', () => {
+  on('restart_game', () => {
     const room = rooms[currentRoom];
     if (!room || room.hostId !== socket.id || room.state !== 'gameover') return;
     clearTimeout(room.seriesTimer);
@@ -2875,48 +3054,35 @@ io.on('connection', (socket) => {
     clearBotTimer(room);
     room.state = 'waiting';
     room.game = null;
-    const playerList = room.players.map(p => ({ name: p.name, seat: p.seat }));
-    io.to(currentRoom).emit('back_to_lobby', { players: playerList });
+    // 回到等待房时，仍掉线的人让出座位。
+    room.players = room.players.filter(p => !p.offline);
+    io.to(currentRoom).emit('back_to_lobby', { players: publicPlayers(room), hostSeat: hostSeat(room) });
   });
 
-  socket.on('disconnect', () => {
-    if (!currentRoom || !rooms[currentRoom]) return;
+  on('disconnect', () => {
     const room = rooms[currentRoom];
-    const leaving = room.players.find(p => p.id === socket.id);
+    const leaving = room?.players.find(p => p.id === socket.id);
+    if (!leaving) return;
 
-    room.secretUsers.delete(socket.id);
-    room.countViewers.delete(socket.id);
-    room.players = room.players.filter(p => p.id !== socket.id);
-
-    if (room.players.length === 0) {
-      clearTurnTimer(room);
-      clearReturnTimer(room);
-      clearBotTimer(room);
-      clearTimeout(room.seriesTimer);
-      delete rooms[currentRoom];
-      return;
+    leaving.offline = true;
+    if (room.state === 'waiting') {
+      clearTimeout(leaving.graceTimer);
+      leaving.graceTimer = setTimeout(() => {
+        if (rooms[room.code] !== room || !leaving.offline || room.state !== 'waiting') return;
+        room.players = room.players.filter(p => p !== leaving);
+        if (!room.players.some(p => !p.isBot)) return destroyRoom(room);
+        ensureOnlineHost(room);
+        broadcastPlayers(room);
+      }, WAITING_GRACE_MS);
     }
 
-    const humanPlayers = room.players.filter(p => !p.isBot);
-    if (humanPlayers.length === 0) {
-      clearTurnTimer(room);
-      clearReturnTimer(room);
-      clearBotTimer(room);
-      clearTimeout(room.seriesTimer);
-      delete rooms[currentRoom];
-      return;
-    }
+    if (!hasOnlineHuman(room)) return pauseRoom(room);
 
-    if (room.hostId === socket.id) room.hostId = room.players[0].id;
-
-    const playerList = room.players.map(p => ({ name: p.name, seat: p.seat }));
-    io.to(currentRoom).emit('player_list', { players: playerList });
-
+    ensureOnlineHost(room);
+    broadcastPlayers(room);
     if (room.state === 'playing') {
-      io.to(currentRoom).emit('player_disconnected', {
-        seat: leaving?.seat ?? -1,
-        name: leaving?.name ?? '玩家',
-      });
+      io.to(room.code).emit('player_disconnected', { seat: leaving.seat, name: leaving.name });
+      broadcastState(room);
     }
   });
 });
