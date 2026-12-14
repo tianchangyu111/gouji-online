@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="tomato" viewBox="0 0 64 64">
+    <defs>
+      <radialGradient id="tomato-skin" cx=".32" cy=".25" r=".76">
+        <stop stop-color="#ff9651"/><stop offset=".42" stop-color="#ff4c2d"/>
+        <stop offset=".78" stop-color="#ec2026"/><stop offset="1" stop-color="#ae1032"/>
+      </radialGradient>
+      <linearGradient id="tomato-leaf" x2=".3" y2="1">
+        <stop stop-color="#d5f445"/><stop offset=".52" stop-color="#75bb24"/><stop offset="1" stop-color="#288436"/>
+      </linearGradient>
+    </defs>
+    <g stroke-linecap="round" stroke-linejoin="round">
+      <path fill="url(#tomato-skin)" stroke="#932531" stroke-width="2.4"
+        d="M32 16C15 8 2 20 2 35c0 15 12 26 27 25 13 4 31-5 33-23 2-17-14-29-30-21Z"/>
+      <path fill="#ff8851" d="M6 42c6 13 19 18 33 16C21 63 8 54 6 42Z"/>
+      <path fill="#fffbdb" d="M10 32c-2-4 5-12 10-11 5 1 2 4-2 6-3 2-5 8-8 5Z"/>
+      <ellipse fill="#ffcf97" cx="10" cy="37" rx="1.8" ry="2.5"/>
+      <path fill="none" stroke="#ff9554" stroke-width="2.4" d="M48 18q10 4 11 15"/>
+      <path fill="#a41b25" opacity=".55" d="m18 20 10-4 15-1 9 8-14-1-7 9-2-9-13 2Z"/>
+      <path fill="url(#tomato-leaf)" stroke="#32652a" stroke-width="1.8"
+        d="M30 14q-5-7-14-5l7 6q-6 0-11 6 10 0 16-3-2 6 2 10 5-4 6-10 6 4 16 3-4-6-12-7l7-6q-9 0-13 6l-1-6 3-4-5-2q-5 5-1 12Z"/>
+      <path fill="none" stroke="#e7ff88" stroke-width="1.6" d="m31 23 2-6m4-2 7 2M20 11l7 3m5-9-1 4"/>
+    </g>
+  </symbol>
+
+  <symbol id="scallion" viewBox="0 0 64 64">
+    <defs>
+      <linearGradient id="scallion-blade" x2="1" y2=".15">
+        <stop stop-color="#318a35"/><stop offset=".47" stop-color="#9bdb34"/><stop offset=".78" stop-color="#61bb25"/><stop offset="1" stop-color="#218342"/>
+      </linearGradient>
+      <linearGradient id="scallion-stalk" x1="0" y1="1" x2=".84" y2="0">
+        <stop stop-color="#fff3c6"/><stop offset=".4" stop-color="#fffff3"/><stop offset=".72" stop-color="#cef275"/><stop offset="1" stop-color="#6bbb2a"/>
+      </linearGradient>
+    </defs>
+    <g stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 50q-6 0-9 5m10-3Q6 56 6 60m8-6q-3 4-2 8m5-9q-2 4 1 7"
+        fill="none" stroke="#c4822e" stroke-width="2.7"/>
+      <g stroke="#216933" stroke-width="2.1">
+        <path fill="url(#scallion-blade)" d="M22 39Q30 20 30 6q2-5 8-2 6 3-6 31Z"/>
+        <path fill="#4ea226" d="M27 34q17-12 31-15 6 1 3 9-18 4-32 14Z"/>
+        <path fill="url(#scallion-blade)" d="M24 36Q37 15 48 3q6-1 8 6-13 13-24 30Z"/>
+      </g>
+      <path d="M34 8q-1 10-3 15m19-16L37 23m20 0-14 5" fill="none" stroke="#cefa68" stroke-width="2.4"/>
+      <path fill="url(#scallion-stalk)" stroke="#5a8036" stroke-width="2"
+        d="M10 45c6-5 11-9 17-21q1 6 5 6l6-5-2 7 6-1C31 39 27 46 21 54c-5 7-18-3-11-9Z"/>
+      <path fill="#8abd51" opacity=".45" d="M12 53q6 2 21-17l5-2-17 18q-4 6-9 1Z"/>
+      <path d="M13 48q8-6 14-16" fill="none" stroke="#fff" stroke-width="3.5"/>
+    </g>
+  </symbol>
+
+  <symbol id="flower" viewBox="0 0 64 64">
+    <defs>
+      <radialGradient id="flower-petals" cx=".38" cy=".2" r=".8">
+        <stop stop-color="#ff9165"/><stop offset=".42" stop-color="#ff4344"/>
+        <stop offset=".78" stop-color="#ec1842"/><stop offset="1" stop-color="#ad1244"/>
+      </radialGradient>
+      <radialGradient id="flower-center" cx=".35" cy=".24" r=".77">
+        <stop stop-color="#fffeb3"/><stop offset=".4" stop-color="#ffdf34"/><stop offset=".82" stop-color="#ffa211"/><stop offset="1" stop-color="#f97b15"/>
+      </radialGradient>
+    </defs>
+    <g stroke-linecap="round" stroke-linejoin="round">
+      <path fill="url(#flower-petals)" stroke="#9d183c" stroke-width="2.4"
+        d="M20 17C17-2 47-2 44 17c17-8 26 17 8 23 15 14-8 33-20 15C20 73-3 54 12 40-6 34 3 9 20 17Z"/>
+      <path fill="#ac0e39" opacity=".66"
+        d="M20 17q4 6 12 7 8-1 12-7-4 6-2 14 3 7 10 9-9-2-15 4-4 5-5 11-1-7-6-12-5-5-14-3 9-3 10-10 2-6-2-13Z"/>
+      <path fill="none" stroke="#ffb888" stroke-width="3.1" d="M24 13q1-7 9-7M7 29q0-7 7-8m34-1q6-2 9 4"/>
+      <path fill="none" stroke="#ff7762" stroke-width="2.5" d="M12 50q2 7 9 7m20 0q7 1 10-6"/>
+      <circle cx="32" cy="35" r="12" fill="#a70f35" opacity=".6"/>
+      <circle cx="32" cy="33" r="11.5" fill="url(#flower-center)" stroke="#be5020" stroke-width="2"/>
+      <path d="M26 31q1-5 7-5" fill="none" stroke="#ffffcf" stroke-width="3.6"/>
+      <circle cx="37" cy="36" r="1.7" fill="#e97909"/>
+      <circle cx="33" cy="39" r="1.2" fill="#e97909"/>
+    </g>
+  </symbol>
+
+  <symbol id="tea" viewBox="0 0 64 64">
+    <defs>
+      <linearGradient id="tea-porcelain">
+        <stop stop-color="#78b6e2"/><stop offset=".19" stop-color="#efffff"/>
+        <stop offset=".4" stop-color="#fffdf2"/><stop offset=".78" stop-color="#c6e6ff"/><stop offset="1" stop-color="#669bce"/>
+      </linearGradient>
+      <linearGradient id="tea-amber" x2=".15" y2="1">
+        <stop stop-color="#963815"/><stop offset=".43" stop-color="#e8700c"/><stop offset="1" stop-color="#ffcd44"/>
+      </linearGradient>
+    </defs>
+    <g stroke-linecap="round" stroke-linejoin="round">
+      <path d="M23 17C10 12 26 9 20 4c12 5-3 8 3 13Zm12-1C20 10 38 7 32 1c15 6-3 10 3 15Zm10 1C36 13 49 9 43 6c11 4-2 8 2 11Z" fill="#fff2cc" stroke="#efbf79" stroke-width=".85"/>
+      <path d="M19 50v8q13 7 26 0v-8Z" fill="url(#tea-porcelain)" stroke="#1d4d88" stroke-width="2.3"/>
+      <path d="M3 25Q5 56 32 56t29-31Z" fill="url(#tea-porcelain)" stroke="#174887" stroke-width="2.5"/>
+      <ellipse cx="32" cy="25" rx="29" ry="9" fill="#e7f7ff" stroke="#205d9f" stroke-width="2.5"/>
+      <ellipse cx="32" cy="25.5" rx="25" ry="6" fill="url(#tea-amber)"/>
+      <path d="M13 26q4-3 14-3m17 5 6-1" fill="none" stroke="#fff0a3" stroke-width="2.5"/>
+      <path d="M6 35q26 11 52 0M18 51q14 5 28 0" fill="none" stroke="#2372bb" stroke-width="2.1"/>
+      <path fill="#1760aa" d="M32 51q-5-4 0-10 5 6 0 10Zm-2 0q-7 0-10-7 7 0 10 7Zm4 0q3-7 10-7-3 7-10 7Zm-15-4q-6-1-8-7 6 0 8 7Zm26 0q2-7 8-7-2 6-8 7Z"/>
+    </g>
+  </symbol>
+
+  <symbol id="splat" viewBox="0 0 300 120">
+    <defs>
+      <linearGradient id="splat-juice" x2=".05" y2="1">
+        <stop stop-color="#ff793c"/><stop offset=".3" stop-color="#ff3920"/>
+        <stop offset=".65" stop-color="#f91e19"/><stop offset=".95" stop-color="#cc0e20"/>
+        <stop offset="1" stop-color="#fb4621"/>
+      </linearGradient>
+      <radialGradient id="splat-pulp" cx=".38" cy=".35" r=".7">
+        <stop stop-color="#ff6732"/><stop offset=".62" stop-color="#ff361b"/><stop offset="1" stop-color="#e5191a"/>
+      </radialGradient>
+    </defs>
+    <g stroke-linejoin="round" stroke-linecap="round">
+      <g fill="url(#splat-juice)" stroke="#b4141d" stroke-width="1.6">
+        <path d="M27 51C17 48 1 52 2 43S16 38 27 51ZM48 25C37 24 21 14 30 9S43 16 48 25ZM20 86C6 91 10 77 30 78Z"/>
+        <path d="M164 14Q151 2 162 2T164 14ZM258 31C263 20 276 12 279 19S270 26 258 31ZM275 53C293 38 302 48 296 54Q292 58 275 53ZM250 91Q271 94 268 102T250 91Z"/>
+        <circle cx="9" cy="65" r="3.5"/><circle cx="66" cy="9" r="3"/>
+        <circle cx="55" cy="103" r="4"/><circle cx="236" cy="9" r="3.5"/>
+        <circle cx="289" cy="32" r="3"/><circle cx="286" cy="91" r="3.5"/>
+      </g>
+      <path fill="url(#splat-juice)" stroke="#b4141d" stroke-width="2.5"
+        d="M47 58C43 49 26 44 32 36S61 48 68 39 55 19 68 18
+           C80 17 84 37 93 28Q103 17 124 23C133 25 119 5 131 4S136 25 153 22
+           C168 19 174 32 185 22S206 3 211 10 190 29 204 31
+           C214 33 220 19 234 24S224 47 247 39 273 33 274 40 242 49 251 57
+           C258 63 284 61 282 72S255 67 243 73C234 77 251 104 238 105
+           S238 76 223 80Q213 83 207 91C198 100 201 84 187 88
+           C177 91 192 116 178 118S179 89 166 92Q146 99 130 88
+           C118 82 116 107 106 101S116 84 103 82Q94 80 86 85
+           C76 91 88 114 76 113S76 81 64 82C52 83 46 98 38 90
+           S66 66 42 69C26 71 17 70 18 63S48 66 47 58Z"/>
+      <path fill="url(#splat-pulp)" d="M57 58C59 41 84 47 96 36S130 28 147 32 169 26 185 35 213 32 229 47 220 78 197 74 167 89 141 80 108 78 91 73 54 78 57 58Z"/>
+      <path fill="none" stroke="#ff8150" stroke-width="5" d="M62 55Q67 47 81 48M96 36Q104 27 120 31M149 29Q161 26 169 31M209 37Q218 37 226 45"/>
+      <path fill="none" stroke="#ffe5ac" stroke-width="3" d="M7 42q3-3 7 0M36 37q4-2 10 3M70 22q3 0 6 4M98 33q5-4 12-4M129 10q-1-3 2-3M198 15l6-4M222 29q5-4 11-1M254 41l10-3M289 49l4-1M74 101v6m101-2v6m61-16v5"/>
+      <path fill="none" stroke="#ffad60" stroke-width="2.8" d="M81 61q5-6 11-5m28 17 7 2m36-23q6-4 12-1m28 11 5-3"/>
+      <g fill="#ffdc66" stroke="#cf5313" stroke-width="1.3">
+        <path d="M89 66q11-6 11 0t-11 0ZM117 44q-1-11 6-7 4 4-6 7ZM138 58q9-10 11-3t-11 3ZM155 74q-11-2-9-7t9 7ZM180 42q2-11 8-8t-8 8ZM186 62q12 0 10 5t-10-5ZM219 55q-8-10-1-10t1 10Z"/>
+      </g>
+    </g>
+  </symbol>
+</svg>

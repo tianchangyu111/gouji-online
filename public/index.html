@@ -4,113 +4,74 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>够级 - 联网对战</title>
-<link rel="stylesheet" href="/table.css?v=20261213c">
+<link rel="stylesheet" href="/table.css?v=20261214b">
+<link rel="stylesheet" href="/coast.css?v=20261214b">
+<link rel="stylesheet" href="/pranks.css?v=20261214b">
 </head>
 <body>
 
-<!-- ============ LOBBY ============ -->
+<!-- 朋友局大厅 -->
+<div class="club-scene" aria-hidden="true">
+  <div class="club-logo"><span>山东</span><strong>够级</strong><i>♠</i></div>
+</div>
 <div id="lobby">
-  <div class="lobby-title">够 级</div>
-  <div class="lobby-sub">山东扑克 · 六人联网对战</div>
-
-  <div class="lobby-shell">
-    <div class="lobby-left">
-      <div class="lobby-main-card">
-        <div class="hero-chip-row" style="margin-bottom:12px">
-          <span class="hero-chip strong">山东够级</span>
-          <span class="hero-chip">六人联机</span>
-          <span class="hero-chip">横屏牌桌</span>
-        </div>
-        <div class="hero-title">进入牌桌</div>
-        <div class="hero-copy">
-          先输入昵称。自己创建房间，或用 4 位房间号直接加入。
-        </div>
-        <label class="field-label" for="series-mode">连续对局</label>
+  <div class="club-paper">
+    <header class="club-head">
+      <h1>朋友局</h1>
+      <button class="paper-link" onclick="document.getElementById('rules').showModal()">玩法说明 <b>?</b></button>
+    </header>
+    <div class="club-caption">六人同桌 <i>♦</i> 红蓝对阵</div>
+    <div class="club-fields">
+      <div><label for="input-name">你的昵称</label>
+        <input class="lobby-input" id="input-name" placeholder="输入昵称" maxlength="8" autocomplete="off">
+      </div>
+      <div><label for="series-mode">局数</label>
         <select class="lobby-input series-select" id="series-mode"><option value="five">5 局连打</option><option value="unlimited">一直连打</option></select>
-        <div class="field-stack">
-          <div>
-            <label class="field-label" for="input-name">昵称</label>
-            <input class="lobby-input" id="input-name" placeholder="输入你的昵称" maxlength="8" autocomplete="off">
-          </div>
-
-          <div>
-            <label class="field-label" for="input-code">房间号</label>
-            <input class="lobby-input" id="input-code" placeholder="输入 4 位房间号" maxlength="4" style="text-transform:uppercase" autocomplete="off">
-          </div>
-        </div>
       </div>
-
-      <div class="lobby-actions">
-        <button class="lobby-btn btn-primary" onclick="doCreate()">创 建 房 间</button>
-        <button class="lobby-btn btn-secondary" onclick="doCreateBotRoom()">人 机 测 试 房</button>
-        <button class="lobby-btn btn-secondary" onclick="doJoin()">加 入 房 间</button>
-      </div>
-      <div class="lobby-mini-actions">
-        <button class="lobby-mini-btn" onclick="startDemoWaiting()">预览等待房</button>
-        <button class="lobby-mini-btn" onclick="startDemoGame()">直接预览牌桌</button>
-      </div>
-      <div class="lobby-or">朋友打开同一网址，凭房间号即可入座。</div>
-      <button class="lobby-btn btn-secondary" id="btn-rejoin" onclick="doRejoin()" hidden></button>
-      <div id="lobby-error"></div>
     </div>
-
-    <div class="lobby-side">
-      <div class="side-title">一桌六人，三人一队</div>
-      <div class="side-chip-row" style="margin-bottom:10px">
-        <span class="side-chip strong">实时对战</span>
-        <span class="side-chip">熟人组局</span>
-        <span class="side-chip">随时开桌</span>
-      </div>
-      <div class="side-text">
-        红蓝两队交叉入座，对头相隔三个座位。
-        发牌、开点、烧牌、进贡，和朋友一起打一场够级。
-      </div>
-      <div style="margin-top:12px">
-        <span class="field-label" style="margin-left:0">服务器</span>
-        <div class="readonly-field" id="server-origin-text">当前站点</div>
-      </div>
-      <div class="side-pill" id="server-origin-pill">服务地址：当前站点</div>
-      <div class="side-list">
-        <div class="side-list-item"><span class="side-list-dot"></span><span>创建房间后，把房间号发给朋友即可一起进入等待房。</span></div>
-        <div class="side-list-item"><span class="side-list-dot"></span><span>加入房间只需要昵称和 4 位房间号，不需要额外注册。</span></div>
-        <div class="side-list-item"><span class="side-list-dot"></span><span>人不够时可创建人机房，先熟悉出牌和技能操作。</span></div>
-      </div>
-      <div class="side-note">
-        手机横屏、竖屏和电脑均可玩。入座后点击「试听」，确认声音已开启。
-      </div>
+    <button class="club-main" onclick="doCreate()"><span aria-hidden="true">＋</span>创建房间</button>
+    <div class="room-entry">
+      <input class="lobby-input" id="input-code" placeholder="4 位房间号" maxlength="4" aria-label="4 位房间号" autocomplete="off" autocapitalize="characters">
+      <button onclick="doJoin()">加入房间</button>
+    </div>
+    <button class="club-resume" id="btn-rejoin" onclick="doRejoin()" hidden></button>
+    <div class="club-bottom">
+      <button onclick="doCreateBotRoom()"><span class="mini-face face-2"></span>人机陪练</button>
+      <button onclick="startDemoGame()">试玩牌桌 <b>›</b></button>
     </div>
   </div>
 </div>
-
-<!-- ============ WAITING ROOM ============ -->
 <div id="waiting">
-  <div class="waiting-shell">
-    <div class="waiting-left">
+  <div class="club-paper waiting-paper">
+    <header class="club-head">
       <button class="waiting-brand" onclick="onTitleClick()">够级</button>
-      <div class="room-code">房间号 <span id="room-code-display"></span></div>
-      <div class="waiting-hint">把房间号告诉朋友，让他们加入<br>红队 vs 蓝队，座位1-3-5 对战 2-4-6</div>
-      <div class="player-list" id="player-list"></div>
-      <label class="field-label" for="waiting-series-mode">连续对局</label>
-      <select class="lobby-input series-select" id="waiting-series-mode" onchange="socket?.emit('set_series_mode', {mode:this.value})"><option value="five">5 局连打</option><option value="unlimited">一直连打</option></select>
-      <button id="btn-start" disabled onclick="doStart()">开 始 游 戏</button>
+      <span id="seat-total"></span><button id="waiting-back" class="paper-link" hidden onclick="endPreview()">退出预览</button>
+    </header>
+    <div class="room-entry code-strip"><span>房间号</span><strong id="room-code-display"></strong><button onclick="copyRoomCode()">复制</button></div>
+    <div class="team-line"><span>红队</span><span>蓝队</span></div>
+    <div id="player-list"></div>
+    <div class="series-line"><label for="waiting-series-mode">连续对局</label>
+      <select class="lobby-input" id="waiting-series-mode" onchange="socket?.emit('set_series_mode', {mode:this.value})"><option value="five">5 局连打</option><option value="unlimited">一直连打</option></select>
     </div>
-
-    <div class="waiting-side">
-      <div class="side-title">等待提示</div>
-      <div class="side-chip-row" style="margin-bottom:10px">
-        <span class="side-chip strong">房间同步中</span>
-        <span class="side-chip">6 人开局</span>
-        <span class="side-chip">红蓝对抗</span>
-      </div>
-      <div class="side-text" id="waiting-side-main">等待玩家加入...</div>
-      <div class="side-list">
-        <div class="side-list-item"><span class="side-list-dot"></span><span>座位 1、3、5 为一队，2、4、6 为另一队。</span></div>
-        <div class="side-list-item"><span class="side-list-dot"></span><span>人齐后由房主开始游戏，其他人会自动同步进入牌桌。</span></div>
-      </div>
-      <div class="side-note" id="wait-hint">等待玩家加入...</div>
-    </div>
+    <button class="club-main" id="btn-start" disabled onclick="doStart()">开始游戏</button>
+    <div id="wait-hint" role="status">等待玩家加入</div>
   </div>
 </div>
+<dialog id="rules" class="club-paper">
+  <header class="club-head"><h2>这桌怎么玩</h2><button class="paper-link" onclick="this.closest('dialog').close()">关闭 ×</button></header>
+  <h3>三人一队，先走为赢</h3>
+  <p>红蓝交错入座，正对面是你的对头。每人 54 张，逆时针出牌。一队全部离桌就结算，剩下的人按余牌从少到多排位。</p>
+  <h3>同点成组，张数要齐</h3>
+  <p>2 能给普通牌补张，3 要留到最后一手领出。出 4 要一次出完。点牌自动配张，双击选整组，长按可拖选。</p>
+  <h3>够级、开点和烧牌</h3>
+  <p>五张 10、四张 J、三张 Q、两张 K 或 A 可够级。纯够级无人压住时可用所有 4 开点。烧牌必须带王，等 5 秒给别人解烧或反烧，之后每手带王，最后的 3 除外。</p>
+  <h3>偷牌有风险</h3>
+  <p>点「孬急」摸一张牌。有人在前后 2 秒点「抓」，你就可能要赔牌。点其他人的头像还能扔番茄、敲大葱、送花或敬茶。番茄和大葱能在 4 秒内反弹一次。</p>
+  <h3>一局只挡一次</h3>
+  <p>每局第一次被番茄或大葱击中，部分手牌会被遮住 2.5 秒，反弹回来的也算。之后只播动画。送花和敬茶不挡牌。可在设置中关闭整活。</p>
+  <div class="club-bottom"><button onclick="this.closest('dialog').close();startDemoWaiting()">预览等待房</button><button onclick="this.closest('dialog').close();startDemoGame()">试玩牌桌 ›</button></div>
+  <small id="server-origin-pill"></small>
+</dialog>
 
 <div id="secret-panel" hidden>
   <div class="secret-panel-title">小巧思 <button onclick="document.getElementById('secret-panel').hidden=true" aria-label="关闭">×</button></div>
@@ -123,17 +84,26 @@
   <header class="table-toolbar">
     <div class="table-brand">
       <span class="brand-mark" id="game-title" onclick="onTitleClick()">够级</span>
-      <span class="brand-caption">山东 · 六人牌局</span>
+      <span class="brand-caption">山东</span>
       <span class="room-pill" id="table-room">六人对战</span>
     </div>
     <div class="toolbar-tools">
-      <div class="sound-control">
-        <button class="toolbar-button" id="btn-sound" onclick="toggleSound()" aria-pressed="true">🔊 音效</button>
-        <input class="sound-volume" id="sound-volume" type="range" min="0" max="100" value="65" oninput="setSoundVolume(this.value)" aria-label="音效音量">
+      <button class="toolbar-button" id="btn-preview-back" hidden onclick="endPreview()">退出试玩</button>
+      <button class="toolbar-button" id="btn-pranks" aria-controls="prank-box" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 64 64"><use href="/assets/props.svg#tomato"/></svg>整活</button>
+      <button class="toolbar-button" id="btn-settings" aria-controls="game-settings" aria-expanded="false" onclick="toggleSettings()">设置</button>
+      <div id="game-settings" hidden>
+        <div class="sound-control">
+          <button class="toolbar-button" id="btn-sound" onclick="toggleSound()" aria-pressed="true">音效</button>
+          <input class="sound-volume" id="sound-volume" type="range" min="0" max="100" value="65" oninput="setSoundVolume(this.value)" aria-label="音效音量">
+        </div>
+        <div class="sound-control">
+          <button class="toolbar-button" id="btn-voice" onclick="toggleVoice()" aria-pressed="true">播报</button>
+          <button class="toolbar-button" id="btn-test-sound" onclick="testSound()">试听</button>
+        </div>
+        <span id="sound-note">点击试听开启声音</span>
+        <label><input type="checkbox" id="prank-enabled" checked> 开启整活互动</label>
+        <button class="toolbar-button" onclick="document.getElementById('rules').showModal()">玩法说明</button>
       </div>
-      <button class="toolbar-button" id="btn-voice" onclick="toggleVoice()" aria-pressed="true">🗣 播报</button>
-      <button class="toolbar-button" id="btn-test-sound" onclick="testSound()">试听</button>
-      <span id="sound-note">点击试听开启声音</span>
       <button class="toolbar-button" id="btn-rankings" onclick="toggleRankings()" aria-expanded="false" aria-controls="rankings-panel">排名</button>
       <button class="toolbar-button" id="btn-fullscreen" onclick="toggleFullscreen()">全屏</button>
     </div>
@@ -141,8 +111,16 @@
   <main id="arena" aria-label="六人牌桌">
     <div id="player-labels"></div>
     <div id="played-areas"></div>
+    <div id="reaction-layer" aria-hidden="true"></div>
   </main>
 
+  <section id="prank-box" hidden aria-label="牌桌整活">
+    <header><strong>跟谁整活？</strong><button id="close-pranks" aria-label="关闭整活">×</button></header>
+    <div id="prank-players"></div>
+    <div id="prank-items"></div>
+    <div id="prank-hint" role="status"></div>
+  </section>
+  <button id="btn-reflect" hidden>反弹</button>
   <div id="rankings-panel">
     <h4>排名</h4>
     <div id="rank-list"></div>
@@ -175,8 +153,11 @@
     </div>
 
     <div class="hand-heading"><strong>我的手牌 <span class="hand-count" id="hand-card-count"></span><span class="hand-selection" id="selected-count"></span></strong><span class="hand-tip" id="hand-tip"></span></div>
-    <div id="my-hand-wrap" aria-label="我的手牌">
-      <div id="my-hand"></div>
+    <div id="hand-stage">
+      <div id="my-hand-wrap" aria-label="我的手牌">
+        <div id="my-hand"></div>
+      </div>
+      <div id="hand-veil" aria-hidden="true"></div>
     </div>
   </div>
 </div>
@@ -229,6 +210,7 @@ const SUIT_COLORS = ['black','red','red','black'];
 const TEAM_A = [0,2,4], TEAM_B = [1,3,5];
 const RANK_LABELS = ['','头科','二科','三科','四科','二落','大落'];
 
+let preview = false;
 let socket = null;
 let mySeat = -1;
 let hostSeat = 0;
@@ -236,6 +218,9 @@ let myRoom = '';
 let isHost = false;
 let selectedCards = [];
 let currentState = null;
+let handKey = '';
+let lastTap = null;
+let submittingCards = false;
 let dragSelectState = { active: false, add: true, seen: new Set(), timer: null };
 let countdownTimer = null;
 let lastTurnPlayer = -1;
@@ -405,25 +390,68 @@ function anchorTimer(state) {
   timerAnchor = { state, deadline, at: performance.now(), remaining: Number.isFinite(remaining) ? remaining : Math.max(0, (deadline || 0) - (state.serverNow || Date.now())) };
 }
 
+function resetTable() {
+  pranks.reset();
+  closePanels();
+  document.body.classList.remove('at-table');
+  clearInterval(countdownTimer);
+  clearInterval(seriesCountdown);
+  seriesCountdown = null;
+  stopDragSelect();
+  currentState = null;
+  timerAnchor = null;
+  lastTurnPlayer = -1;
+  _lastShownRound = 0;
+  selectedCards = [];
+  submittingCards = false;
+  handKey = '';
+  hidePeekOverlay();
+  hideStrategistPanel();
+  closeTribute();
+  document.getElementById('gameover').classList.remove('show');
+  document.getElementById('game').style.display = 'none';
+}
+
 // ============ CONNECTION ============
 function connect() {
   socket = io();
+  socket.on('table_prank', pranks.receive);
+  socket.on('prank_error', data => toast(data.msg));
 
   // socket.io 断线后会自动连回来，这里凭 token 认领原座位。
   socket.on('connect', () => {
     const session = readSession(sessionStorage);
     if (session) socket.emit('rejoin', { ...session, takeover: true });
   });
-  socket.on('disconnect', () => toast('连接断开，正在重连…'));
+  socket.on('disconnect', () => {
+    if (!preview) pranks.cancelEffects();
+    submittingCards = false;
+    toast('连接断开，正在重连…');
+  });
+  socket.on('seat_taken', () => {
+    // 同一座位在其他页面恢复，保留其他页面共享的 localStorage。
+    sessionStorage.removeItem(SESSION_KEY);
+    resetTable();
+    myRoom = '';
+    mySeat = -1;
+    isHost = false;
+    document.getElementById('secret-panel').hidden = true;
+    document.getElementById('waiting').style.display = 'none';
+    document.getElementById('lobby').style.display = '';
+    restoreSession();
+    toast('座位已在其他页面恢复');
+  });
   socket.on('rejoin_failed', (data) => {
     const wasInRoom = !!myRoom;
-    clearSession();
+    if (data.reason !== 'occupied') clearSession();
     if (wasInRoom) { alert(data.msg); location.reload(); }
     else toast(data.msg);
   });
   socket.on('host_seat', data => { hostSeat = data.hostSeat; });
 
   socket.on('room_joined', (data) => {
+    preview = false;
+    if (data.code !== myRoom || data.seat !== mySeat || data.state === 'waiting') resetTable();
     myRoom = data.code;
     mySeat = data.seat;
     isHost = !!data.isHost;
@@ -453,23 +481,25 @@ function connect() {
     isHost = hostSeat === mySeat;
     syncSeriesMode(document.getElementById('waiting-series-mode').value);
     renderPlayerList(data.players);
+    if (currentState?.ended) document.getElementById('go-btn').style.display = isHost && !seriesCountdown ? '' : 'none';
   });
 
   socket.on('game_state', (state) => {
-    const prevHandIds = new Set((currentState?.myHand || []).map(c => c.id));
-    const nextHandIds = new Set((state?.myHand || []).map(c => c.id));
-    const sameRound = currentState?.roundNumber === state.roundNumber;
+    const sameRound = currentState?.roundNumber === state.roundNumber
+      && currentState.pendingReturnTask?.itemId === state.pendingReturnTask?.itemId;
     currentState = state;
+    submittingCards = false;
     isHost = !!state.isHost;
     anchorTimer(state);
     clearInterval(seriesCountdown);
+    seriesCountdown = null;
     // 别人出牌时保留已选的牌，方便提前配好抢烧；手里没了或被锁住的才去掉。
     if (sameRound) {
-      selectedCards = selectedCards.filter(c => nextHandIds.has(c.id) && !isCardLockedForState(c, state));
+      const byId = new Map(state.myHand.map(c => [c.id, c]));
+      selectedCards = selectedCards.map(c => byId.get(c.id)).filter(c => c && !isCardLockedForState(c, state));
     } else {
       selectedCards = [];
     }
-    stopDragSelect();
     showGame(state);
   });
 
@@ -478,25 +508,14 @@ function connect() {
   });
 
   socket.on('back_to_lobby', (data) => {
-    clearInterval(seriesCountdown);
-    clearInterval(countdownTimer);
-    currentState = null;
-    timerAnchor = null;
-    lastTurnPlayer = -1;
-    document.getElementById('gameover').classList.remove('show');
-    const goBtn = document.getElementById('go-btn');
-    if (goBtn) {
-      goBtn.disabled = false;
-      goBtn.textContent = '再 来 一 局';
-    }
-    hidePeekOverlay();
-    document.getElementById('game').style.display = 'none';
-    document.getElementById('waiting').style.display = 'flex';
-    hidePeekOverlay();
-    renderPlayerList(data.players);
+    resetTable();
+    hostSeat = data.hostSeat;
+    isHost = hostSeat === mySeat;
+    showWaiting(myRoom, data.players);
   });
 
   socket.on('error_msg', (data) => {
+    submittingCards = false;
     playCaughtSound();
     toast(data.msg);
   });
@@ -505,7 +524,10 @@ function connect() {
     if (data && data.msg) toast(data.msg);
   });
 
-  socket.on('sound_cue', (data) => playSoundCue(data?.type || 'secret'));
+  socket.on('sound_cue', data => {
+    playSoundCue(data?.type || 'secret');
+    pranks.skill(data);
+  });
 
   socket.on('peek_result', (data) => {
     showPeekOverlay(data);
@@ -541,8 +563,11 @@ function saveSession(session) {
   }
 }
 function clearSession() {
-  for (const store of [sessionStorage, localStorage]) {
-    try { store.removeItem(SESSION_KEY); } catch (_) {}
+  const tab = readSession(sessionStorage);
+  try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
+  if (!tab || tab.token === readSession(localStorage)?.token) {
+    try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
+    document.getElementById('btn-rejoin').hidden = true;
   }
 }
 function doRejoin() {
@@ -601,7 +626,33 @@ function doRestart() {
 }
 
 // ============ WAITING ROOM ============
+async function copyRoomCode() {
+  try {
+    await navigator.clipboard.writeText(myRoom);
+    toast('房间号已复制');
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents(document.getElementById('room-code-display'));
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    toast('房间号 ' + myRoom + '，可长按复制');
+  }
+}
+
+function endPreview() {
+  preview = false;
+  resetTable();
+  mySeat = -1;
+  myRoom = '';
+  isHost = false;
+  document.getElementById('waiting').style.display = 'none';
+  document.getElementById('lobby').style.display = '';
+}
+
 function showWaiting(code, players) {
+  document.getElementById('waiting-back').hidden = !preview;
+  document.getElementById('waiting-series-mode').disabled = preview || !isHost;
   document.getElementById('lobby').style.display = 'none';
   document.getElementById('waiting').style.display = 'flex';
   document.getElementById('room-code-display').textContent = code;
@@ -612,12 +663,17 @@ function makeDemoCard(id, rank, suit, tributeReceived = false) {
   return { id, rank, suit, tributeReceived };
 }
 
+function previewName() {
+  return document.getElementById('input-name').value.replace(/[<>&"']/g, '').trim() || '玩家';
+}
+
 function startDemoWaiting() {
+  preview = true;
   mySeat = 0;
   myRoom = '1234';
   isHost = true;
   showWaiting('1234', [
-    { seat: 0, name: document.getElementById('input-name').value.trim() || '玩家' },
+    { seat: 0, name: previewName() },
     { seat: 1, name: '阿勇' },
     { seat: 2, name: '小陈' },
     { seat: 4, name: '小梁' }
@@ -625,10 +681,11 @@ function startDemoWaiting() {
 }
 
 function startDemoGame() {
+  preview = true;
   mySeat = 0;
   myRoom = '1234';
   isHost = true;
-  const myName = document.getElementById('input-name').value.trim() || '玩家';
+  const myName = previewName();
   const state = {
     mySeat: 0,
     currentPlayer: 0,
@@ -645,12 +702,13 @@ function startDemoGame() {
     canNormalFour: false,
     canPeek: true,
     canJiangThrow: true,
-    canStrategist: true,
+    canStrategist: false,
+    tablePlay: { player: 1, cards: [makeDemoCard('p1', 11, 2), makeDemoCard('p2', 11, 1)] },
     players: [
       { seat: 0, name: myName },
       { seat: 1, name: '阿勇' },
       { seat: 2, name: '小陈' },
-      { seat: 3, name: '阿勇2' },
+      { seat: 3, name: '大成' },
       { seat: 4, name: '小梁' },
       { seat: 5, name: '老张' }
     ],
@@ -664,9 +722,9 @@ function startDemoGame() {
     naojiUses: [0, 0, 0, 0, 0, 0],
     naojiMax: [5, 5, 5, 5, 5, 5],
     peekUses: [0, 0, 0, 0, 0, 0],
-    peekMax: [1, 1, 1, 1, 1, 1],
+    peekMax: [0, 0, 0, 0, 0, 0],
     jiangThrowUses: [0, 0, 0, 0, 0, 0],
-    jiangThrowMax: [1, 1, 1, 1, 1, 1],
+    jiangThrowMax: [0, 0, 0, 0, 0, 0],
     dianSkipStreak: [0, 0, 0, 0, 0, 0],
     dianTributeDebt: [0, 0, 0, 0, 0, 0],
     burnTributeDebt: [0, 0, 0, 0, 0, 0],
@@ -692,7 +750,7 @@ function startDemoGame() {
   currentState = state;
   selectedCards = [];
   showGame(state);
-  toast("牌桌预览 · 真实对战请创建房间");
+  toast('试玩中，点头像体验整活');
 }
 
 function renderPlayerList(players) {
@@ -700,47 +758,70 @@ function renderPlayerList(players) {
   let html = '';
   for (let i = 0; i < 6; i++) {
     const p = players.find(pp => pp.seat === i);
-    const isTeamA = TEAM_A.includes(i);
-    const teamClass = isTeamA ? 'team-a-bg' : 'team-b-bg';
-    const teamLabel = isTeamA ? '红' : '蓝';
-    html += `<div class="player-slot">
-      <div class="seat-num ${teamClass}">${i+1}</div>
-      <div class="pname ${p ? '' : 'empty'}">${p ? p.name : '等待加入...'}</div>
-      ${p && p.seat === hostSeat ? '<span class="host-tag">房主</span>' : ''}
-      ${p?.offline ? '<span class="host-tag offline">掉线</span>' : ''}
-      ${p && p.seat === mySeat ? '<span class="host-tag">你</span>' : ''}
+    const tags = [];
+    if (p?.offline) tags.push('掉线');
+    else if (p?.seat === hostSeat) tags.push('房主');
+    if (p?.seat === mySeat) tags.push('我');
+    html += `<div class="player-slot ${p ? '' : 'vacant'}">
+      <span class="mini-face ${p ? 'face-' + i : ''}">${p ? '' : i+1}</span>
+      <span class="pname">${p ? p.name : '等待入座'}</span>
+      ${tags.length ? `<small class="host-tag ${p.offline ? 'offline' : ''}">${tags.join('·')}</small>` : ''}
     </div>`;
   }
   el.innerHTML = html;
+  document.getElementById('seat-total').textContent = `已入座 ${players.length} / 6`;
 
   const btn = document.getElementById('btn-start');
-  const sideMain = document.getElementById('waiting-side-main');
   const waitHint = document.getElementById('wait-hint');
   if (isHost) {
     btn.style.display = '';
-    btn.disabled = players.length < 6;
-    const text = players.length < 6
-      ? `等待玩家加入... (${players.length}/6)`
-      : '人齐了，可以开始！';
-    if (sideMain) sideMain.textContent = '你是房主，人齐后可以直接开始。';
+    const offline = players.filter(p => p.offline).length;
+    btn.disabled = players.length < 6 || offline > 0;
+    const text = offline ? `等待 ${offline} 位掉线玩家回来`
+      : players.length < 6 ? `等待玩家加入... (${players.length}/6)` : '人齐了，可以开始！';
+    btn.textContent = offline ? '等待玩家重连' : '开 始 游 戏';
     if (waitHint) waitHint.textContent = text;
   } else {
     btn.style.display = 'none';
-    if (sideMain) sideMain.textContent = '等待房主点击开始，准备进入对局。';
     if (waitHint) waitHint.textContent = `等待房主开始游戏 (${players.length}/6)`;
   }
 }
 
 function renderHandStatus(state) {
   document.getElementById('hand-card-count').textContent = `${state.myHand?.length || 0} 张`;
-  document.getElementById('selected-count').textContent = selectedCards.length ? `已选 ${selectedCards.length} 张` : '';
   document.getElementById('table-room').textContent = myRoom ? `房间 ${myRoom}` : '六人对战';
   document.getElementById('hand-tip').textContent = window.matchMedia('(max-width: 600px), (max-height: 600px)').matches
     ? '左右滑动看牌 · 点数量整组选牌'
     : '点数量整组选牌 · Enter 出牌 · Esc 清空';
 }
 
+function closePanels() {
+  if (!document.getElementById('game-settings')) return;
+  document.getElementById('game-settings').hidden = true;
+  document.getElementById('btn-settings').setAttribute('aria-expanded', 'false');
+  document.getElementById('rankings-panel').classList.remove('is-open');
+  document.getElementById('btn-rankings').setAttribute('aria-expanded', 'false');
+  pranks.close();
+}
+
+function toggleSettings() {
+  const open = document.getElementById('game-settings').hidden;
+  closePanels();
+  document.getElementById('game-settings').hidden = !open;
+  document.getElementById('btn-settings').setAttribute('aria-expanded', String(open));
+}
+
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('#prank-box, #rankings-panel, .toolbar-tools, .seat-avatar')) closePanels();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closePanels();
+});
+
 function toggleRankings() {
+  document.getElementById('game-settings').hidden = true;
+  document.getElementById('btn-settings').setAttribute('aria-expanded', 'false');
+  pranks.close();
   const panel = document.getElementById('rankings-panel');
   const opened = panel.classList.toggle('is-open');
   document.getElementById('btn-rankings').setAttribute('aria-expanded', String(opened));
@@ -750,7 +831,7 @@ async function toggleFullscreen() {
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
     else {
-      await document.getElementById('game').requestFullscreen();
+      await document.documentElement.requestFullscreen();
       await screen.orientation?.lock?.('landscape').catch(() => {});
     }
   } catch (_) { toast('当前浏览器不支持全屏'); }
@@ -760,6 +841,9 @@ async function toggleFullscreen() {
 let _lastShownRound = 0;
 
 function showGame(state) {
+  document.body.classList.add('at-table');
+  document.getElementById('btn-preview-back').hidden = !preview;
+  pranks.sync(state);
   document.getElementById('lobby').style.display = 'none';
   document.getElementById('waiting').style.display = 'none';
   document.getElementById('game').style.display = 'grid';
@@ -782,9 +866,9 @@ function showGame(state) {
   const isReturnPhase = state.pendingReturnTask?.owedBy === state.mySeat;
   const isBuyFourPhase = !!state.pendingBuyFourTask;
   const isBurningSelf = !!state.activeBurns?.[state.mySeat];
-  const canPlayNow = isMyTurn || state.canBurn || state.canJieShao;
-  const canPassNow = isMyTurn && !isBurningSelf;
-  const hasSelection = selectedCards.length > 0;
+  const playing = !state.hasPendingReturn && !state.hasPendingBuyFour;
+  const canPlayNow = playing && (isMyTurn || state.canBurn || state.canJieShao);
+  const canPassNow = playing && isMyTurn && !isBurningSelf;
   const returnCount = state.pendingReturnTask?.count || 0;
   const toggleBtn = (id, show, disabled, text = null) => {
     const btn = document.getElementById(id);
@@ -794,22 +878,22 @@ function showGame(state) {
     if (text !== null) btn.textContent = text;
   };
 
-  toggleBtn('btn-return-tribute', isReturnPhase, !isReturnPhase || selectedCards.length !== returnCount, `还 贡 ${returnCount || ''}`.trim());
+  toggleBtn('btn-return-tribute', isReturnPhase, true, `还 贡 ${returnCount || ''}`.trim());
   toggleBtn('btn-buy-four', isBuyFourPhase, !isBuyFourPhase);
   toggleBtn('btn-skip-buy-four', isBuyFourPhase, !isBuyFourPhase);
   toggleBtn('btn-play', !isReturnPhase && !isBuyFourPhase && !isKaiDianTurn, !canPlayNow || isKaiDianTurn);
-  toggleBtn('btn-normal4', !isReturnPhase && !isBuyFourPhase && isKaiDianTurn, !isKaiDianTurn || !hasSelection);
-  toggleBtn('btn-kaidian', !isReturnPhase && !isBuyFourPhase && isKaiDianTurn, !isKaiDianTurn || !hasSelection);
+  toggleBtn('btn-normal4', isKaiDianTurn, true);
+  toggleBtn('btn-kaidian', isKaiDianTurn, true);
   toggleBtn('btn-pass', !isReturnPhase && !isBuyFourPhase, !canPassNow || (!hasTable && !isKaiDianTurn));
   toggleBtn('btn-let', !isReturnPhase && !isBuyFourPhase && state.canLet, !state.canLet);
-  toggleBtn('btn-naoji', !isReturnPhase && !isBuyFourPhase, state.finished[state.mySeat] || (state.naojiUses[state.mySeat] >= state.naojiMax[state.mySeat]));
-  toggleBtn('btn-grab', !isReturnPhase && !isBuyFourPhase, state.finished[state.mySeat]);
-  toggleBtn('btn-jiang-throw', !isReturnPhase && !isBuyFourPhase && (state.jiangThrowMax?.[state.mySeat] || 0) > 0, !state.canJiangThrow || state.finished[state.mySeat]);
-  toggleBtn('btn-peek', !isBuyFourPhase && (state.peekMax?.[state.mySeat] || 0) > 0, !state.canPeek || state.finished[state.mySeat]);
+  toggleBtn('btn-naoji', !isReturnPhase && !isBuyFourPhase, state.hasPendingBuyFour || state.finished[state.mySeat] || (state.naojiUses[state.mySeat] >= state.naojiMax[state.mySeat]));
+  toggleBtn('btn-grab', !isReturnPhase && !isBuyFourPhase, state.hasPendingBuyFour || state.finished[state.mySeat]);
+  toggleBtn('btn-jiang-throw', playing && (state.jiangThrowMax?.[state.mySeat] || 0) > 0, !state.canJiangThrow || state.finished[state.mySeat]);
+  toggleBtn('btn-peek', !state.hasPendingBuyFour && (state.peekMax?.[state.mySeat] || 0) > 0, !state.canPeek || state.finished[state.mySeat]);
   toggleBtn('btn-strategist', state.canStrategist, !state.canStrategist);
   toggleBtn('btn-force-skip', !state.forceSkipUsed && (state.myName || '').trim() === '魏不凡', !state.canForceSkip);
   toggleBtn('btn-alpha-strike', (state.myName || '').trim() === '王晓' && !state.finished[state.mySeat], !state.canAlphaStrike);
-  document.getElementById('btn-clear').disabled = !hasSelection;
+  refreshSelection();
   if (!state.canStrategist) hideStrategistPanel();
   renderTimer(state);
 
@@ -922,16 +1006,16 @@ function renderLabels(state) {
     if ((state.menTributeDebt?.[abs] ?? 0) > 0) pills.push(`<span class="seat-pill">闷${state.menTributeDebt[abs]}</span>`);
 
     const teamMain = isTeamA ? 'var(--team-a)' : 'var(--team-b)';
-    const teamLight = isTeamA ? 'var(--team-a-light)' : 'var(--team-b-light)';
-    const initial = (name || '?').trim().slice(0, 1) || '?';
-
-    html += `<div class="plabel pos-${rel}">
+    const offline = state.players.find(p => p.seat === abs)?.offline;
+    const tappable = rel !== 0 && !offline;
+    html += `<div class="plabel pos-${rel} ${offline ? 'is-offline' : ''}" style="--seat:${teamMain}">
       <div class="seat-shell">
-        <div class="seat-avatar ${isTurn ? 'is-turn' : ''} ${state.finished[abs] ? 'is-done' : ''}" style="border-color:${teamMain};background:radial-gradient(circle at 32% 26%, ${teamLight}, ${teamMain} 72%)">${initial}</div>
+        <button type="button" class="seat-avatar face-${abs} ${isTurn ? 'is-turn' : ''} ${state.finished[abs] ? 'is-done' : ''}"
+          data-seat="${abs}" ${tappable ? '' : 'disabled'} aria-label="${tappable ? '给' + name + '整活' : name}" title="${tappable ? '点头像整活' : name}"></button>
         <div class="seat-body ${isTurn ? 'is-turn' : ''}">
           <div class="name-tag">
             <span class="team-indicator" style="background:${teamMain}"></span>
-            ${name}
+            <span class="seat-name">${name}</span>
             ${extra ? `<span class="role-tag">${extra}</span>` : ''}
           </div>
           ${statusHtml}
@@ -970,7 +1054,7 @@ function renderPlayedAreas(state) {
       else if (act.isJieShao) { label = '解烧'; kind = 'gouji'; }
       else if (act.isFanShao || act.isShao || state.activeBurns?.[abs]) { label = '烧牌'; kind = 'burn'; }
       else if ((state.tablePlay?.player === abs && state.tablePlay.isGouji) || isGoujiPlayClient(act.cards)) { label = '够级'; kind = 'gouji'; }
-      content += `<span class="play-tag ${kind}">${label ? label + ' · ' : ''}${act.cards.length}张</span>`;
+      content += `<span class="play-tag ${kind || (label ? '' : 'plain')}">${label ? label + ' · ' : ''}${act.cards.length}张</span>`;
     }
     const onTable = state.tablePlay?.player === abs ? ' is-table' : '';
     html += `<div class="played-area ppos-${rel}${onTable}">${content}</div>`;
@@ -979,12 +1063,18 @@ function renderPlayedAreas(state) {
 }
 
 function renderMyHand(state) {
+  // 别人出牌时沿用现有节点，保留滚动位置和进行中的手势。
+  const hand = state.myHand || [];
+  const key = JSON.stringify([state.roundNumber, state.pendingReturnTask?.itemId,
+    hand.map(c => [c.id, c.rank, c.suit, !!c.tributeReceived, isCardLockedForState(c, state)])]);
+  if (handKey === key) return;
+  handKey = key;
+  stopDragSelect();
+  lastTap = null;
   const container = document.getElementById('my-hand');
   const wrap = document.getElementById('my-hand-wrap');
   const previousScroll = { left: wrap.scrollLeft, top: wrap.scrollTop };
-  container.innerHTML = '';
-  const hand = state.myHand;
-  if (!hand || hand.length === 0) return;
+  const fragment = document.createDocumentFragment();
 
   const groups = [];
   let cur = null;
@@ -999,28 +1089,14 @@ function renderMyHand(state) {
   groups.forEach(group => {
     const groupEl = document.createElement('div');
     groupEl.className = 'card-group';
-    if (group.cards.some(card => selectedCards.some(c => c.id === card.id))) groupEl.classList.add('is-selected');
     const selectableCards = getSelectableCards(group.cards);
     const groupLocked = selectableCards.length === 0;
 
-    group.cards.forEach((card, idx) => {
+    group.cards.forEach(card => {
       const el = createCardEl(card);
       const cardLocked = isCardLockedForState(card, state);
-      if (selectedCards.some(c => c.id === card.id)) el.classList.add('selected');
       if (cardLocked) el.classList.add('locked');
-
-      if (!cardLocked) {
-        el.dataset.cardId = String(card.id);
-        el.addEventListener('click', () => toggleSelect(card));
-        el.addEventListener('pointerdown', (e) => beginDragSelect(card, e));
-        let lastTap = 0;
-        el.addEventListener('touchend', (e) => {
-          const now = Date.now();
-          if (now - lastTap < 300) { e.preventDefault(); toggleGroupSelect(selectableCards); }
-          lastTap = now;
-        });
-        el.addEventListener('dblclick', (e) => { e.preventDefault(); toggleGroupSelect(selectableCards); });
-      }
+      else el.dataset.cardId = String(card.id);
 
       if (card.tributeReceived) {
         const badge = document.createElement('div');
@@ -1039,19 +1115,10 @@ function renderMyHand(state) {
       const badge = document.createElement('div');
       badge.className = 'group-count';
       badge.textContent = '×' + selectableCards.length;
-      badge.addEventListener('click', (e) => {
-        e.stopPropagation();
-        toggleGroupSelect(selectableCards);
-      });
       groupEl.appendChild(badge);
     }
 
-    if (!groupLocked) {
-      groupEl.addEventListener('click', (e) => {
-        if (e.target !== groupEl) return;
-        toggleGroupSelect(selectableCards);
-      });
-    }
+    if (!groupLocked) groupEl.dataset.rank = group.rank;
 
     if (groupLocked) {
       const lock = document.createElement('div');
@@ -1061,8 +1128,9 @@ function renderMyHand(state) {
       groupEl.appendChild(lock);
     }
 
-    container.appendChild(groupEl);
+    fragment.appendChild(groupEl);
   });
+  container.replaceChildren(fragment);
   wrap.scrollLeft = previousScroll.left;
   wrap.scrollTop = previousScroll.top;
 }
@@ -1101,7 +1169,7 @@ function renderRankings(state) {
         : (state.myHand?.every(c => c.rank === 3) ? '现在可以把3出完' : '3 只能最后出'))));
     myMeta.innerHTML = [
       `<div class="meta-row">手牌：${state.handCounts?.[state.mySeat] ?? state.myHand?.length ?? 0} 张</div>`,
-      `<div class="meta-row">已选：${selectedCards.length} 张</div>`,
+      `<div class="meta-row">已选：<span id="meta-selected">${selectedCards.length}</span> 张</div>`,
       `<div class="meta-row">孬急：${used}/${max}</div>`,
       jiangMax > 0 ? `<div class="meta-row">扔牌：${jiangUsed}/${jiangMax}${state.canJiangThrow ? '（可用）' : ''}</div>` : '',
       peekMax > 0 ? `<div class="meta-row">验牌：${peekUsed}/${peekMax}${state.canPeek ? '（可用）' : ''}</div>` : '',
@@ -1112,14 +1180,6 @@ function renderRankings(state) {
     ].filter(Boolean).join('');
   }
 
-  const sideMain = document.getElementById('waiting-side-main');
-  const waitHint = document.getElementById('wait-hint');
-  if (sideMain) {
-    sideMain.textContent = isHost ? '你是房主，人齐后可以直接开始。' : '等待房主点击开始，准备进入对局。';
-  }
-  if (waitHint) {
-    waitHint.textContent = `当前房间已进入对局中。你的位置：${getPlayerName(state, state.mySeat)}`;
-  }
 }
 
 // ============ CARD HELPERS ============
@@ -1184,13 +1244,13 @@ function isGoujiPlayClient(cards) {
 function getStageEventClient(state) {
   if (state.canKaiDian === state.mySeat) return {label:'开点机会',sub:'选择全部 4，开点或平出',kind:'gold'};
   const play = state.tablePlay;
-  if (!play) return {label:'够 级',sub:'',kind:'idle'};
+  if (!play) return {label:'够级',sub: '第 ' + state.roundNumber + ' 局',kind:'idle'};
   const action = state.playerActions?.[play.player];
   const name = getPlayerName(state, play.player);
   if (action?.isJieShao || play.isJieShao) return {label:'解烧',sub:`${name} 解烧`,kind:'gold'};
   if (state.activeBurns?.[play.player]) return {label:action?.isFanShao?'反烧':'烧牌',sub:`${name} 正在烧牌`,kind:'burn'};
   if (play.isGouji) return {label:'够级',sub:`${name} · 对头应牌`,kind:'gold'};
-  return {label:'够 级',sub:'',kind:'idle'};
+  return {label:'够级',sub:'第 ' + state.roundNumber + ' 局',kind:'idle'};
 }
 
 // ============ INTERACTIONS ============
@@ -1200,51 +1260,50 @@ function getHandGroupCardsByRank(rank) {
 }
 
 function getSuggestedSelectCards(card) {
-  const hand = currentState?.myHand || [];
-  const rankCards = getHandGroupCardsByRank(card.rank);
-  if (!rankCards.length) return [card];
+  if (currentState.pendingReturnTask || card.rank === 3) return [card];
+  const group = [card, ...getHandGroupCardsByRank(card.rank).filter(c => c.id !== card.id)];
+  if (card.rank === 4) return group;
+  if (!isResponding(currentState)) return [card];
 
-  if (card.rank === 4) {
-    return rankCards;
+  const target = currentState.tablePlay.cards;
+  if (target.length === 1) {
+    return target[0].rank === 17 && card.rank === 17 ? group.slice(0, 2) : [card];
   }
 
-  const isResponseTurn = isResponding(currentState);
-  const targetCount = currentState?.tablePlay?.cards?.length || 1;
-
-  if (currentState?.canKaiDian === currentState?.mySeat && card.rank === 4) {
-    return rankCards;
-  }
-
-  // 烧牌：按张数配好，并且至少带一张王（优先小王）。
-  if (currentState?.canBurn && targetCount > 1) {
-    const jokers = hand.filter(c => c.rank >= 16).sort((a, b) => a.rank - b.rank);
-    if (card.rank >= 16) return rankCards.length >= targetCount ? rankCards.slice(0, targetCount) : [card];
-    if (card.rank < 15 && jokers.length) {
-      const base = rankCards.slice(0, targetCount - 1);
-      const twos = hand.filter(c => c.rank === 15).slice(0, targetCount - 1 - base.length);
-      const need = targetCount - base.length - twos.length;
-      if (jokers.length >= need) return [...base, ...twos, ...jokers.slice(0, need)];
+  // 保留点中的牌，剩余位置按同点、2、小王、大王的顺序补。
+  const rest = currentState.myHand
+    .filter(c => c.id !== card.id && (c.rank === card.rank || c.rank >= 15))
+    .sort((a, b) => a.rank - b.rank);
+  const base = target.find(c => c.rank < 15);
+  if (!base) {
+    // 纯特殊牌逐张压。先让点中的牌对上它能压住的最大一张。
+    const ranks = target.map(c => c.rank).sort((a, b) => b - a);
+    const slot = ranks.findIndex(rank => card.rank > rank);
+    if (slot < 0) return [card];
+    ranks.splice(slot, 1);
+    const picks = [card];
+    for (const rank of ranks) {
+      const i = rest.findIndex(c => c.rank > rank);
+      if (i < 0) return [card];
+      picks.push(...rest.splice(i, 1));
     }
-    return [card];
+    return picks;
   }
 
-  if (isResponseTurn && targetCount > 1) {
-    if ([15,16,17].includes(card.rank)) {
-      if (rankCards.length >= targetCount) return rankCards.slice(0, targetCount);
-      const fillers = hand.filter(c => [15,16,17].includes(c.rank) && c.rank !== card.rank);
-      if (rankCards.length + fillers.length >= targetCount) {
-        return [...rankCards, ...fillers.slice(0, targetCount - rankCards.length)];
-      }
-    }
-    if (card.rank >= 3 && card.rank <= 14) {
-      if (rankCards.length >= targetCount) return rankCards.slice(0, targetCount);
-      const fillers = hand.filter(c => [15,16,17].includes(c.rank));
-      if (rankCards.length + fillers.length >= targetCount) {
-        return [...rankCards, ...fillers.slice(0, targetCount - rankCards.length)];
-      }
-    }
+  if (card.rank < base.rank || rest.length < target.length - 1) return [card];
+  const picks = [card, ...rest.slice(0, target.length - 1)];
+  if (currentState.canBurn && !picks.some(c => c.rank >= 16)) {
+    const joker = rest.find(c => c.rank >= 16);
+    if (!joker) return [card];
+    picks[picks.length - 1] = joker;
   }
-  return [card];
+  if (card.rank === base.rank) {
+    // 同点时先比普通牌（含 2）张数，张数相同再比大王数。
+    const core = cards => cards.filter(c => c.rank <= 15).length;
+    const big = cards => cards.filter(c => c.rank === 17).length;
+    if (core(picks) < core(target) || (core(picks) === core(target) && big(picks) <= big(target))) return [card];
+  }
+  return picks;
 }
 
 // 现在的点牌是不是在“压别人的牌”：轮到自己，或者可以抢烧/解烧。
@@ -1262,18 +1321,30 @@ function isCardLockedForState(card, state = currentState) {
   if (!card || !state) return false;
   if (state.pendingReturnTask?.owedBy === state.mySeat && (card.tributeReceived || card.rank === 3)) return true;
   if (state.canKaiDian === state.mySeat && card.rank !== 4) return true;
-  const nonThreeCount = (state.myHand || []).filter(c => c.rank !== 3).length;
+  if (card.rank !== 3) return false;
   const canDiscardThree = state.myEquipment?.id === 'ruhe_ne' && !state.myEquipment.used;
-  if (card.rank === 3 && nonThreeCount > 0 && !canDiscardThree) return true;
-  return false;
+  return !canDiscardThree && state.myHand.some(c => c.rank !== 3);
 }
 
 function getSelectableCards(cards) {
   return (cards || []).filter(card => !isCardLockedForState(card));
 }
 
-function refreshGameView() {
-  if (currentState && !currentState.ended) showGame(currentState);
+function refreshSelection() {
+  if (!currentState || currentState.ended) return;
+  const ids = new Set(selectedCards.map(c => String(c.id)));
+  for (const el of document.querySelectorAll('#my-hand [data-card-id]')) {
+    el.classList.toggle('selected', ids.has(el.dataset.cardId));
+  }
+  document.getElementById('selected-count').textContent = ids.size ? `已选 ${ids.size} 张` : '';
+  document.getElementById('meta-selected').textContent = ids.size;
+  document.getElementById('btn-clear').disabled = !ids.size;
+  const task = currentState.pendingReturnTask;
+  document.getElementById('btn-return-tribute').disabled = !task || ids.size !== task.count;
+  const foursReady = currentState.canKaiDian === currentState.mySeat && ids.size > 0
+    && ids.size === getHandGroupCardsByRank(4).length;
+  document.getElementById('btn-normal4').disabled = !foursReady;
+  document.getElementById('btn-kaidian').disabled = !foursReady;
 }
 
 function setCardSelection(card, shouldSelect) {
@@ -1292,17 +1363,13 @@ function toggleSelect(card) {
   if (idx >= 0) {
     selectedCards.splice(idx, 1);
   } else {
-    const suggested = getSelectableCards(getSuggestedSelectCards(card));
-    const responseTurn = isResponding(currentState);
-    if (selectedCards.length > 0 && card.rank >= 15 && selectedCards.some(c => c.rank <= 14)) {
-      selectedCards.push(card);
-    } else if (responseTurn && selectedCards.length > 0 && card.rank <= 14 && selectedCards.some(c => c.rank <= 14 && c.rank !== card.rank)) {
-      selectedCards = [...suggested];
-    } else {
-      suggested.forEach(c => { if (!selectedCards.some(s => s.id === c.id)) selectedCards.push(c); });
-    }
+    // 第一次点牌自动补齐，之后逐张微调；换普通点数跟牌时重新配。
+    const changeRank = isResponding(currentState) && card.rank <= 14 && selectedCards.some(c => c.rank <= 14 && c.rank !== card.rank);
+    if (changeRank) selectedCards = [];
+    const picks = !selectedCards.length || card.rank === 4 ? getSuggestedSelectCards(card) : [card];
+    getSelectableCards(picks).forEach(c => setCardSelection(c, true));
   }
-  refreshGameView();
+  refreshSelection();
 }
 
 function toggleGroupSelect(cards) {
@@ -1316,18 +1383,56 @@ function toggleGroupSelect(cards) {
   } else {
     selectable.forEach(c => { if (!selectedCards.some(s => s.id === c.id)) selectedCards.push(c); });
   }
-  refreshGameView();
+  refreshSelection();
 }
 
 function clearSelection() {
   if (selectedCards.length) playSelectSound();
+  lastTap = null;
   selectedCards = [];
-  refreshGameView();
+  refreshSelection();
 }
 
+const handEl = document.getElementById('my-hand');
+let suppressDragClick = false;
+handEl.addEventListener('click', e => {
+  if ((suppressDragClick && e.detail) || !currentState || currentState.ended) return;
+  const group = e.target.closest('[data-rank]');
+  if (!group) return;
+  const cardEl = e.target.closest('.card');
+  if (!cardEl) {
+    lastTap = null;
+    toggleGroupSelect(getHandGroupCardsByRank(Number(group.dataset.rank)));
+    return;
+  }
+  const card = findCardById(cardEl.dataset.cardId);
+  if (!card) return;
+  const now = performance.now();
+  if (lastTap?.id === card.id && now - lastTap.time < 300 && getHandGroupCardsByRank(card.rank).length > 1) {
+    // 从第一次点击前的选择切换整组，避免顺带选中自动补的王或 2。
+    selectedCards = lastTap.before;
+    lastTap = null;
+    toggleGroupSelect(getHandGroupCardsByRank(card.rank));
+  } else {
+    lastTap = { id: card.id, time: now, before: selectedCards.slice() };
+    toggleSelect(card);
+  }
+});
+
+handEl.addEventListener('pointerdown', e => {
+  if (!e.isPrimary || e.button !== 0 || !currentState || currentState.ended) return;
+  suppressDragClick = false;
+  const el = e.target.closest('[data-card-id]');
+  if (el) beginDragSelect(findCardById(el.dataset.cardId), e);
+});
+
 function beginDragSelect(card, e) {
+  if (!card) return;
   clearTimeout(dragSelectState.timer);
+  dragSelectState.pointerId = e.pointerId;
   dragSelectState.timer = setTimeout(() => {
+    lastTap = null;
+    suppressDragClick = true;
     dragSelectState.active = true;
     dragSelectState.add = !selectedCards.some(s => s.id === card.id);
     dragSelectState.seen = new Set();
@@ -1340,7 +1445,7 @@ function dragApplyCard(card) {
   if (isCardLockedForState(card)) return;
   dragSelectState.seen.add(card.id);
   setCardSelection(card, dragSelectState.add);
-  refreshGameView();
+  refreshSelection();
 }
 
 function findCardById(id) {
@@ -1348,7 +1453,7 @@ function findCardById(id) {
 }
 
 document.addEventListener('pointermove', (e) => {
-  if (!dragSelectState.active) return;
+  if (!dragSelectState.active || e.pointerId !== dragSelectState.pointerId) return;
   const el = document.elementFromPoint(e.clientX, e.clientY);
   const cardEl = el?.closest?.('.card[data-card-id]');
   if (!cardEl) return;
@@ -1356,7 +1461,30 @@ document.addEventListener('pointermove', (e) => {
   if (card) dragApplyCard(card);
 });
 
-function stopDragSelect() {
+// 竖屏外壳旋转了 iframe，浏览器的原生横向滚动有时仍沿屏幕坐标轴。
+// 用框内坐标处理这种情况，横屏时保留原生滚动。
+const handWrap = document.getElementById('my-hand-wrap');
+let rotatedSwipe = null;
+handWrap.addEventListener('touchstart', e => {
+  rotatedSwipe = e.touches.length === 1 && window.frameElement?.id === 'shell-frame'
+    && parent.innerHeight > parent.innerWidth
+    ? { x: e.touches[0].clientX, left: handWrap.scrollLeft } : null;
+}, { passive: true });
+handWrap.addEventListener('touchmove', e => {
+  if (!e.cancelable || e.touches.length !== 1) return;
+  if (dragSelectState.active) return e.preventDefault();
+  if (!rotatedSwipe) return;
+  e.preventDefault();
+  const dx = rotatedSwipe.x - e.touches[0].clientX;
+  if (Math.abs(dx) > 4) {
+    stopDragSelect();
+    lastTap = null;
+    handWrap.scrollLeft = rotatedSwipe.left + dx;
+  }
+}, { passive: false });
+
+function stopDragSelect(e) {
+  if (e && dragSelectState.pointerId !== e.pointerId) return;
   clearTimeout(dragSelectState.timer);
   dragSelectState.timer = null;
   dragSelectState.active = false;
@@ -1366,26 +1494,30 @@ function stopDragSelect() {
 document.addEventListener('pointerup', stopDragSelect);
 document.addEventListener('pointercancel', stopDragSelect);
 
+function submitCards(event, mode) {
+  if (preview) return toast('试玩可选牌、整活。出牌请开人机陪练或朋友局');
+  if (submittingCards || !currentState || currentState.ended) return;
+  if (!socket?.connected) return toast('正在重连，请稍后再试');
+  // 服务端确认后 game_state 会移除打出的牌，压不住时保留选牌以便修改。
+  submittingCards = true;
+  lastTap = null;
+  socket.emit(event, { cardIds: selectedCards.map(c => c.id), mode });
+}
+
 function doPlay() {
   if (selectedCards.length === 0) { toast('请先选牌'); return; }
   if (burnHoldSeconds() && currentState.currentPlayer === currentState.mySeat) { toast('等别人解烧/反烧后才能续烧'); return; }
-  socket.emit('play_cards', { cardIds: selectedCards.map(c => c.id), mode: 'normal' });
-  selectedCards = [];
-  refreshGameView();
+  submitCards('play_cards', 'normal');
 }
 
 function doNormalFour() {
   if (selectedCards.length === 0) { toast('请先选4'); return; }
-  socket.emit('play_cards', { cardIds: selectedCards.map(c => c.id), mode: 'normal4' });
-  selectedCards = [];
-  refreshGameView();
+  submitCards('play_cards', 'normal4');
 }
 
 function doKaiDian() {
   if (selectedCards.length === 0) { toast('请先选中所有4'); return; }
-  socket.emit('play_cards', { cardIds: selectedCards.map(c => c.id), mode: 'kaidian' });
-  selectedCards = [];
-  refreshGameView();
+  submitCards('play_cards', 'kaidian');
 }
 
 function doReturnTribute() {
@@ -1398,9 +1530,7 @@ function doReturnTribute() {
     toast(`请先选择 ${task.count} 张还贡牌`);
     return;
   }
-  socket.emit('return_tribute', { cardIds: selectedCards.map(c => c.id) });
-  selectedCards = [];
-  refreshGameView();
+  submitCards('return_tribute');
 }
 
 function doBuyFour() {
@@ -1420,15 +1550,14 @@ function skipBuyFour() {
 }
 
 function doPass() {
+  if (preview) return toast('正式对局才能过牌');
   socket.emit('pass');
-  selectedCards = [];
-  refreshGameView();
+  clearSelection();
 }
 
 function doLet() {
   socket.emit('let_teammate');
-  selectedCards = [];
-  refreshGameView();
+  clearSelection();
 }
 
 function renderTimer(state) {
@@ -1451,6 +1580,9 @@ function renderTimer(state) {
     if (hold) el.textContent = `${isMine ? '' : who + ' '}续烧等待 · ${hold}s`;
     if (isMine && s.activeBurns?.[s.mySeat]) document.getElementById('btn-play').disabled = hold > 0;
     el.classList.toggle('is-mine', isMine);
+    const max = isReturn || isBuy ? 12000 : 20000;
+    const ms = timerAnchor.remaining - (performance.now() - timerAnchor.at);
+    el.style.setProperty('--time', Math.max(0, Math.min(100, 100 * ms / max)) + '%');
     el.classList.toggle('is-urgent', isMine && left !== null && left <= 5);
     const warningKey = `${isReturn ? 'return' : isBuy ? 'buy' : 'turn'}:${deadline}:${left}`;
     if (isMine && left > 0 && left <= 5 && warningKey !== lastTimerWarning) {
@@ -1463,20 +1595,18 @@ function renderTimer(state) {
 }
 
 function doNaoji() {
+  if (preview) return pranks.skill({type:'naoji',from:mySeat,source:3});
   socket.emit('naoji');
-  refreshGameView();
 }
 
 function doGrab() {
+  if (preview) return pranks.skill({type:'caught',from:mySeat,source:2});
   socket.emit('grab');
-  refreshGameView();
 }
 
 function doJiangThrow() {
   if (selectedCards.length === 0) { toast('请先选中要扔掉的两组牌'); return; }
-  socket.emit('jiang_throw', { cardIds: selectedCards.map(c => c.id) });
-  selectedCards = [];
-  refreshGameView();
+  submitCards('jiang_throw');
 }
 
 function doPeek() {
@@ -1497,11 +1627,17 @@ function doAlphaStrike() {
 
 // ============ GAME OVER ============
 function showGameOver(data) {
+  closePanels();
+  pranks.reset();
+  document.getElementById('rules').close();
   if (currentState) currentState.ended = true;
+  stopDragSelect();
+  closeTribute();
   selectedCards = [];
   document.querySelectorAll('#actions button').forEach(button => { button.disabled = true; });
   clearInterval(countdownTimer);
   clearInterval(seriesCountdown);
+  seriesCountdown = null;
   const { rankings, players } = data;
   const myRankIdx = rankings.indexOf(mySeat);
 
@@ -1685,7 +1821,8 @@ if (originText && typeof window !== 'undefined' && window.location) {
 document.getElementById('input-code').addEventListener('keydown', e => { if (e.key === 'Enter') doJoin(); });
 document.getElementById('input-name').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('input-code').focus(); });
 </script>
-<script src="/fx.js?v=20261213c"></script>
+<script src="/fx.js?v=20261214b"></script>
+<script src="/pranks.js?v=20261214b"></script>
 <script>if (!mountLandscapeShell()) restoreSession();</script>
 
 </body>

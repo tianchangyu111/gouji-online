@@ -1,0 +1,84 @@
+#prank-box,#game-settings{
+  position:absolute;right:18px;top:64px;z-index:75;
+  color:#fff4da;background:linear-gradient(155deg,#144958,#102938);
+  border:1px solid #ecc877a8;border-radius:19px;box-shadow:0 12px 44px #00192491,inset 0 0 0 4px #82dacf0c;
+  padding:17px;max-height:calc(100% - 72px);overflow:auto
+}
+#game-settings:not([hidden]){display:grid;gap:14px;min-width:188px;font-size:13px}
+#game-settings .sound-control{justify-content:space-between}
+#game-settings label{display:flex;gap:8px;align-items:center}
+#game-settings input{accent-color:#ffc053}
+#prank-box{width:min(360px,94vw)}
+#prank-box header{display:flex;align-items:center;justify-content:space-between;font-size:17px}
+#prank-box button{background:transparent;border:0;color:inherit;font-size:12px}
+#prank-box #close-pranks{border:1px solid #ffffff35;border-radius:50%;width:26px;height:26px;font-size:20px;line-height:1}
+#prank-players,#prank-items{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:13px 0}
+#prank-players .mini-face{width:40px;height:40px;display:block;margin:4px auto 7px;border:2px solid #ffffff42}
+#prank-players button span:last-child{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#prank-players [aria-pressed=true] .mini-face{box-shadow:0 0 0 2px #ffd46d,0 0 15px #ffb01550;border-color:#133240}
+#prank-players [aria-pressed=true] span{color:#ffda7c}
+#prank-items{grid-template-columns:repeat(4,1fr);gap:7px}
+#prank-items button{display:grid;justify-items:center;gap:4px;padding:7px 0 8px;font-weight:700;border-radius:11px;background:#fff3d9;color:#472d22;border:1px solid #ffce7e;box-shadow:0 3px 0 #b88c50}
+#prank-items svg{width:46px;height:46px;transition:transform .15s}
+#prank-items button:hover:not(:disabled) svg{transform:rotate(-12deg) scale(1.12)}
+#prank-hint{text-align:center;font-size:12px;color:#bed6d6}
+#btn-reflect{
+  position:absolute;right:3%;top:50%;z-index:32;transform:translateY(-50%);padding:9px 16px;
+  border-radius:30px;border:2px solid #ffe580;color:#fffdf2;background:linear-gradient(#f56e4b,#b53836);
+  font-size:14px;font-weight:700;box-shadow:0 3px 12px #30120073;
+}
+#reaction-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:17}
+#reaction-layer>div{position:absolute}
+.flying-prop,.prop-mark{
+  width:clamp(35px,9vmin,62px);aspect-ratio:1;display:grid;place-items:center;
+  translate:-50% -50%;filter:drop-shadow(0 4px 3px #0925346b)
+}
+#reaction-layer svg{width:100%;height:100%}
+.prop-mark.tomato{
+  background:radial-gradient(ellipse at 44% 36%,#ffbd65,#ff4933 34%,#c71d0a 70%);
+  border-radius:64% 27% 54% 44% / 50% 56% 33% 43%;
+  box-shadow:-18px -14px 0 -13px #ef3528,16px 14px 0 -10px #ea2a19,9px -23px 0 -16px #ff4924,-15px 17px 0 -17px #d32a14
+}
+.reaction-bubble{
+  transform:translate(-50%,-50%);border:2px solid;border-radius:21px;background:#fff9eb;
+  padding:6px 12px;color:#35251c;font-size:13px;font-weight:bold;white-space:nowrap;box-shadow:0 3px 7px #0925344a
+}
+.prop-bit{border-radius:80% 20% 50% 50%;width:9px;height:8px}
+.stolen-card{display:grid;place-items:center;width:65%;height:92%;background:repeating-linear-gradient(45deg,#125683,#125683 4px,#16436b 5px,#16436b 9px);border:3px solid ivory;border-radius:6px;color:ivory;font:24px Georgia}
+#hand-stage{position:relative;min-width:0;min-height:0}
+#hand-veil{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:10;isolation:isolate}
+.hand-hit{
+  position:absolute;top:0;left:50%;translate:-50% 0;
+  width:clamp(200px,43%,510px);height:calc(var(--card-h) + 30px);
+  animation:spill 2.5s ease-out both;filter:drop-shadow(0 4px 3px #52170055)
+}
+.hand-hit.tomato svg{width:100%;height:100%}
+.hand-hit.scallion svg{
+  position:absolute;top:38%;left:50%;translate:-50% -50%;width:69%;transform:rotate(38deg)
+}
+.hand-hit.scallion svg+svg{top:48%;transform:rotate(231deg);width:64%}
+.hand-hit.scallion{animation-name:sweep}
+@keyframes spill{
+  0%{transform:scale(.2) rotate(-15deg)}
+  7%{transform:scale(1.07) rotate(4deg)}
+  16%{transform:scale(1)}
+  88%{transform:translateY(7%);opacity:1}
+  to{transform:translateY(30%);opacity:0}
+}
+@keyframes sweep{
+  0%{transform:translateX(-95%) rotate(-30deg)}
+  12%{transform:translateX(18%) rotate(8deg)}
+  40%{transform:translateX(-15%) rotate(-6deg)}
+  80%{transform:translateX(8%) rotate(5deg);opacity:1}
+  to{transform:translateX(100%) rotate(26deg);opacity:0}
+}
+@media(max-height:600px),(max-width:600px){
+  #game-settings,#prank-box{top:42px;right:8px;padding:11px;max-height:calc(100% - 48px)}
+  #prank-box{width:min(300px,96vw)}
+  #prank-box header{font-size:14px}
+  #prank-items svg,.mini-face,#prank-players .mini-face{width:31px;height:31px}
+  #prank-items,#prank-players{margin:8px 0}
+  #prank-items button{padding:4px 0;font-size:11px}
+  #btn-reflect{right:2%;top:32%;padding:7px 10px;font-size:12px}
+  .reaction-bubble{font-size:11px;padding:4px 8px}
+}

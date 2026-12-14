@@ -9,17 +9,19 @@ const repo = process.env.GOUJI_TEST_REPO || path.resolve(__dirname, '..');
 function harness() {
   const realRequire = createRequire(path.join(repo, 'server.js'));
   const events = [], timers = new Map();
+  const sockets = new Map();
   let onConnection, clock = 100000, timerId = 0;
   let seed=123456789;
   const seededMath=Object.create(Math);
   seededMath.random=()=>{ seed=(Math.imul(seed,1664525)+1013904223)>>>0; return seed/4294967296; };
   class Clock extends Date { static now() { return clock; } }
   class SocketServer {
+    sockets = { sockets };
     on(name, fn) { if (name === 'connection') onConnection = fn; }
     to(id) { return { emit(name, data) { events.push({ id, name, data: JSON.parse(JSON.stringify(data)) }); } }; }
   }
   const ctx = vm.createContext({
-    __dirname: repo, console, Date: Clock, Math: seededMath,
+    __dirname: repo, console: { ...console, error: (event, err) => { throw err; } }, Date: Clock, Math: seededMath,
     require: name => name === 'socket.io' ? { Server: SocketServer } : realRequire(name),
     setTimeout: (fn, delay) => { timers.set(++timerId, { fn, delay }); return timerId; },
     clearTimeout: id => timers.delete(id),
@@ -45,8 +47,12 @@ function harness() {
     fire(id) { const timer = timers.get(id); assert.ok(timer, 'timer exists'); timers.delete(id); clock += timer.delay; timer.fn(); },
     socket(id) {
       const handlers = new Map();
-      onConnection({id, on: (event, fn) => handlers.set(event, fn), join() {}, emit: (name, data) => events.push({id,name,data})});
-      return { emit: (event, data) => handlers.get(event)(data), last: event => events.findLast(e => e.id === id && e.name === event)?.data };
+      const joined = new Set();
+      const socket = {id, on: (event, fn) => handlers.set(event, fn), join: code => joined.add(code),
+        leave: code => joined.delete(code), emit: (name, data) => events.push({id,name,data})};
+      sockets.set(id, socket);
+      onConnection(socket);
+      return { joined, emit: (event, data) => handlers.get(event)(data), last: event => events.findLast(e => e.id === id && e.name === event)?.data };
     },
   };
 }
@@ -328,4 +334,312 @@ test('a burner must wait before continuing; the wait does not eat the turn clock
   h.advance(5000);
   sockets[2].emit('play_cards', { cardIds: next });
   assert.equal(h.run('r.game.tablePlay.cards[0].rank'), 9);
+});
+
+test('a failed burn passes control to the immediate counterclockwise player once', () => {
+  const h = harness();
+  h.run(`r=fresh([[13,13,8,3],[8,4,3],[14,16,9,3]]);
+    processPlay(r,0,r.game.hands[0].filter(c=>c.rank===13).map(c=>c.id));
+    processPlay(r,2,r.game.hands[2].filter(c=>c.rank>=14).map(c=>c.id));
+    scheduleTurnTimer(r); broadcastState(r);`);
+  assert.deepEqual(h.json('r.game.failedLastQueue'), [2]);
+  assert.equal(h.run('r.game.currentPlayer'), 1);
+  assert.equal(h.run('getStateForPlayer(r,1).turnRemainingMs'), 20000);
+});
+
+test('stealing the last joker from a burner gives the next player a fresh turn', () => {
+  const h = harness(), { code, sockets } = sixPlayers(h);
+  sockets[0].emit('start_game');
+  h.run(`r=rooms['${code}']; r.players[5].name='王晓';
+    r.game=createGameState([[13,13,8,3],[8,4,3],[14,16,9,17,3],[8,4,3],[8,4,3],[8,4,3]].map(cards),0,1,[],[],r.players);`);
+  sockets[0].emit('play_cards', {cardIds: h.json('r.game.hands[0].filter(c=>c.rank===13).map(c=>c.id)')});
+  sockets[2].emit('play_cards', {cardIds: h.json('r.game.hands[2].filter(c=>[14,16].includes(c.rank)).map(c=>c.id)')});
+  const oldTimer = h.run('r.turnTimer');
+  h.advance(24000);
+  sockets[5].emit('alpha_strike');
+  assert.deepEqual(h.json('r.game.failedLastQueue'), [2]);
+  assert.equal(h.timers.has(oldTimer), false);
+  assert.equal(sockets[1].last('game_state').currentPlayer, 1);
+  assert.equal(sockets[1].last('game_state').turnRemainingMs, 20000);
+});
+
+test('automatic burn continuation combines leftover twos with the last joker', () => {
+  for (const rest of [[15,17,3], [9,9,15,15,17,3]]) {
+    const h = harness();
+    h.run(`r=fresh([[13,13,8,3],[8,4,3],[14,16,...${JSON.stringify(rest)}]]);
+      processPlay(r,0,r.game.hands[0].filter(c=>c.rank===13).map(c=>c.id));
+      processPlay(r,2,r.game.hands[2].filter(c=>[14,16].includes(c.rank)).map(c=>c.id));
+      scheduleTurnTimer(r);`);
+    h.fire(h.run('r.turnTimer'));
+    assert.deepEqual(h.json('r.game.hands[2].map(c=>c.rank)'), [3]);
+    assert.equal(h.run('r.game.currentPlayer'), 2);
+    h.fire(h.run('r.turnTimer'));
+    assert.deepEqual(h.json('r.game.failedLastQueue'), []);
+    assert.deepEqual(h.json('r.game.rankings'), [2]);
+    assert.equal(h.run('r.burnTributeDebt[0]'), 1);
+  }
+});
+
+test('only the return player acts, then buy-four uses the hands after the last return', () => {
+  const h = harness();
+  h.run(`r=fresh([[15,4,3],[9,3],[4,3],[4,4,3]],2);
+    r.botMode=true; r.players[1].isBot=true; r.players[2].isBot=true;
+    r.game.returnTasks=[{owedBy:0,to:1,count:1,done:false}];
+    r.game.buyFourTasks=buildBuyFourTasks(r.game.hands).tasks;
+    scheduleReturnTimer(r); broadcastState(r); runBotStep(r);`);
+  assert.equal(h.run('r.botTimer'), null);
+  assert.equal(h.run('getStateForPlayer(r,1).hasPendingBuyFour'), false);
+  assert.equal(h.run('getStateForPlayer(r,2).currentPlayer'), 0);
+  assert.equal(h.run('r.game.buyFourTasks[0].done'), false);
+  assert.equal(h.run('r.game.playedPool.length'), 0);
+  h.fire(h.run('r.returnTimer'));
+  assert.deepEqual(h.json('r.game.buyFourTasks.map(t=>[t.buyer,t.seller])'), [[0,3]]);
+  assert.equal(h.run('r.game.currentPlayer'), 0);
+  assert.equal(h.run('getStateForPlayer(r,0).turnRemainingMs'), 12000);
+  h.fire(h.run('r.turnTimer'));
+  assert.equal(h.run('r.game.currentPlayer'), 2);
+});
+
+test('a bot can buy from seat zero and a depleted seller is replaced without reselling a purchased four', () => {
+  const h = harness();
+  h.run(`r=fresh([[4,4,4,3],[4,3],[15,3],[4,4,3],[15,3],[15,3]]);
+    r.players.forEach(p=>p.isBot=true); beginBuyFourPhase(r); runBotStep(r);`);
+  assert.equal(h.run('r.game.buySanLog[0].seller'), 0);
+  assert.equal(h.run('countRank(r.game.hands[2],4)'), 1);
+  h.run('runBotStep(r); runBotStep(r)');
+  assert.deepEqual(h.json('[2,4,5].map(s=>countRank(r.game.hands[s],4))'), [1,1,1]);
+});
+
+test('let follows the counterclockwise order and cannot repeat or bypass gouji', () => {
+  const h = harness();
+  h.run(`r=fresh(); processPlay(r,0,[r.game.hands[0][0].id]); processPass(r,5); processPass(r,4);`);
+  assert.equal(h.run('getStateForPlayer(r,3).canLet'), true);
+  assert.equal(h.run('processLet(r,3).ok'), true);
+  assert.equal(h.run('r.game.currentPlayer'), 2);
+  h.run('processPass(r,2); processPass(r,1)');
+  assert.equal(h.run('r.game.currentPlayer'), 3);
+  assert.equal(h.run('processLet(r,3).ok'), false);
+  h.run('processPass(r,3)');
+  assert.equal(h.run('r.game.currentPlayer'), 0);
+  h.run('r=fresh([[13,13,4,3]]);processPlay(r,0,r.game.hands[0].slice(0,2).map(c=>c.id))');
+  assert.equal(h.run('r.game.currentPlayer'), 3);
+  assert.equal(h.run('processLet(r,3).ok'), false);
+});
+
+test('pause preserves remaining time for normal turns, burn holds, returns and series breaks', () => {
+  const h = harness();
+  h.run('r=fresh(); scheduleTurnTimer(r)');
+  h.advance(8500);
+  h.run('pauseRoom(r)');
+  h.advance(60000);
+  h.run('resumeRoom(r)');
+  assert.equal(h.run('getStateForPlayer(r,0).turnRemainingMs'), 11500);
+
+  h.run(`r=fresh([[16,3]]); r.game.activeBurns[0]={victim:1};
+    r.game.tablePlay={player:0,cards:cards([16])}; r.game.burnHoldUntil=Date.now()+5000; scheduleTurnTimer(r);`);
+  h.advance(2000);
+  h.run('pauseRoom(r)');
+  h.advance(40000);
+  h.run('resumeRoom(r)');
+  assert.equal(h.run('burnHoldLeft(r.game,0)'), 3000);
+  assert.equal(h.run('getStateForPlayer(r,0).turnRemainingMs'), 23000);
+
+  h.run('r=fresh(); r.game.returnTasks=[{owedBy:0,to:1,count:1}]; scheduleReturnTimer(r)');
+  h.advance(4700);
+  h.run('pauseRoom(r)');
+  h.advance(30000);
+  h.run('resumeRoom(r)');
+  assert.equal(h.run('getStateForPlayer(r,0).returnRemainingMs'), 7300);
+
+  h.run('r=fresh();r.game.rankings=[0,2,4,1,3,5];finishGame(r)');
+  h.advance(3500);
+  h.run('pauseRoom(r)');
+  h.advance(20000);
+  h.run('resumeRoom(r)');
+  assert.equal(h.timers.get(h.run('r.seriesTimer')).delay, 1500);
+});
+
+test('state updates during the timeout grace period cannot renew a turn', () => {
+  const h = harness();
+  h.run('r=fresh();scheduleTurnTimer(r)');
+  const timer = h.run('r.turnTimer');
+  h.advance(20001);
+  h.run('processNaoji(r,1);scheduleTurnTimer(r)');
+  assert.equal(h.run('r.turnTimer'), timer);
+  assert.equal(h.run('getStateForPlayer(r,0).turnRemainingMs'), 0);
+});
+
+test('changing rooms and live seat takeover unsubscribe the old connection', () => {
+  const h = harness(), { code, sockets } = sixPlayers(h);
+  sockets[0].emit('start_game');
+  sockets[5].emit('create_room', {name:'新房主'});
+  const other = sockets[5].last('room_joined').code;
+  assert.deepEqual([...sockets[5].joined], [other]);
+  const token = sockets[3].last('room_joined').token;
+  sockets[5].emit('rejoin', {code,token,takeover:true});
+  assert.equal(h.run(`!!rooms['${other}']`), false);
+  assert.equal(sockets[3].joined.size, 0);
+  assert.deepEqual([...sockets[5].joined], [code]);
+  assert.equal(h.run(`new Set(rooms['${code}'].players.map(p=>p.id)).size`), 6);
+  assert.equal(sockets[5].last('game_state').mySeat, 3);
+  h.events.length = 0;
+  h.run(`broadcastState(rooms['${code}'])`);
+  assert.deepEqual(h.events.filter(e=>e.name==='game_state').map(e=>e.data.mySeat), [0,1,2,3,4]);
+});
+
+test('bots skip doomed burns but still burn when they can cover all remaining groups', () => {
+  const h = harness();
+  const attempt = ranks => h.json(`chooseAutoBeatIds({hands:[cards(${JSON.stringify(ranks)})]},0,cards([13,13]),true)`);
+  assert.deepEqual(attempt([14,16,8,3]), []);
+  assert.equal(attempt([14,16,8,17,3]).length, 2);
+  assert.equal(attempt([14,16,3]).length, 2);
+});
+
+test('table pranks use the current seat, whitelist and room, without changing play or renewing timers', () => {
+  const h = harness(), { code, sockets } = sixPlayers(h);
+  const send = {target:1, kind:'tomato'};
+  const outsider = h.socket('outsider');
+  outsider.emit('table_prank', send);
+  assert.ok(outsider.last('prank_error').msg);
+  sockets[0].emit('table_prank', send);
+  assert.ok(sockets[0].last('prank_error').msg);
+  sockets[0].emit('start_game');
+  sockets[5].emit('disconnect');
+  h.run(`r=rooms['${code}']`);
+  const before = h.json('[r.game,r.turnTimer,r.returnTimer,r.botTimer]');
+  h.events.length = 0;
+  for (const payload of [null, {target:1,kind:'自定义'}, {target:1,kind:['tea']},
+    ...[0,5,6,-1,1.5,'1',null].map(target => ({...send,target}))]) {
+    sockets[0].emit('table_prank', payload);
+    assert.equal(h.events.at(-1).name, 'prank_error');
+  }
+  sockets[0].emit('table_prank', {...send,from:4,code:'AAAA',text:'ignored',reflected:true});
+  const event = h.events.at(-1);
+  assert.equal(typeof event.data.id, 'string');
+  assert.deepEqual(event, {id:code,name:'table_prank',data:{
+    id:event.data.id,from:0,target:1,kind:'tomato',reflected:false,roundNumber:1,obscure:true,
+  }});
+  h.advance(4999);
+  sockets[0].emit('table_prank', send);
+  assert.equal(h.events.at(-1).name, 'prank_error');
+  h.advance(1);
+  sockets[0].emit('table_prank', {target:3,kind:'flower'});
+  assert.equal(h.events.at(-1).data.kind, 'flower');
+  assert.notEqual(h.events.at(-1).data.id, event.data.id);
+  assert.deepEqual(h.json('[r.game,r.turnTimer,r.returnTimer,r.botTimer]'), before);
+  assert.ok(h.events.every(e => e.name === 'prank_error' || e.name === 'table_prank'));
+});
+
+test('only the latest recipient can reflect once within four seconds, independently of cooldown', () => {
+  const h = harness(), { code, sockets } = sixPlayers(h);
+  sockets[0].emit('start_game');
+  const send = (from, target, kind) => {
+    sockets[from].emit('table_prank', {target,kind});
+    assert.equal(h.events.at(-1).name, 'table_prank');
+    return h.events.at(-1).data.id;
+  };
+  const reflect = (from, id) => {
+    sockets[from].emit('prank_reflect', {id,target:5,kind:'tea'});
+    return h.events.at(-1).name;
+  };
+  const first = send(0,1,'tomato');
+  const last = send(2,1,'scallion');
+  assert.equal(reflect(3,last), 'prank_error');
+  assert.equal(reflect(1,first), 'prank_error');
+  send(1,0,'tea');
+  h.advance(3999);
+  assert.equal(reflect(1,last), 'table_prank');
+  const echo = h.events.at(-1);
+  assert.notEqual(echo.data.id, last);
+  assert.deepEqual(echo, {id:code,name:'table_prank',data:{
+    id:echo.data.id,from:1,target:2,kind:'scallion',reflected:true,roundNumber:1,obscure:true,
+  }});
+  assert.equal(reflect(1,last), 'prank_error');
+  assert.equal(reflect(2,echo.data.id), 'prank_error');
+  const old = send(3,1,'tomato');
+  const gift = send(4,1,'flower');
+  assert.equal(reflect(1,old), 'prank_error');
+  assert.equal(reflect(1,gift), 'prank_error');
+  const late = send(5,1,'tomato');
+  h.advance(4000);
+  assert.equal(reflect(1,late), 'prank_error');
+  send(1,0,'tea');
+});
+
+test('only the first tomato or scallion per recipient obscures a hand each round, even after reconnect', () => {
+  const h = harness(), { code, sockets } = sixPlayers(h);
+  sockets[0].emit('start_game');
+  function send(from, target, kind) {
+    sockets[from].emit('table_prank', {target, kind, obscure:true});
+    assert.equal(h.events.at(-1).name, 'table_prank');
+    return h.events.at(-1).data.obscure;
+  }
+  assert.equal(send(0,1,'flower'), false);
+  assert.equal(send(2,1,'tea'), false);
+  assert.equal(send(3,1,'scallion'), true);
+  assert.equal(send(4,1,'tomato'), false);
+  const token = sockets[1].last('room_joined').token;
+  sockets[1].emit('disconnect');
+  const replacement = h.socket('back');
+  replacement.emit('rejoin', {code, token});
+  assert.deepEqual(replacement.last('game_state').obscuredSeats, [1]);
+  assert.equal(send(5,1,'scallion'), false);
+  h.advance(5000);
+  assert.equal(send(3,2,'tomato'), true);
+  assert.equal(send(4,2,'scallion'), false);
+  h.run(`r=rooms['${code}'];r.game.rankings=[0,2,4,1,3,5];finishGame(r)`);
+  h.fire(h.run('r.seriesTimer'));
+  assert.equal(send(3,1,'tomato'), true);
+});
+
+test('rejoining keeps prank cooldown and stale sockets cannot interact', () => {
+  const h = harness(), { code, sockets } = sixPlayers(h);
+  sockets[0].emit('start_game');
+  const send = {target:2,kind:'tomato'};
+  sockets[0].emit('table_prank', send);
+  const back = h.socket('replacement');
+  back.emit('rejoin', {code,token:sockets[0].last('room_joined').token,takeover:true});
+  back.emit('table_prank', send);
+  assert.ok(back.last('prank_error').msg);
+  h.advance(5000);
+  sockets[0].emit('table_prank', send);
+  assert.ok(sockets[0].last('prank_error').msg);
+  back.emit('table_prank', send);
+  assert.equal(h.events.at(-1).name, 'table_prank');
+});
+
+test('bot reflections are delayed, optional, and cancelled with the interaction or room', () => {
+  for (const scenario of ['reflect','ignore','pause','finish','destroy','offline','replace']) {
+    const h = harness(), host = h.socket('host');
+    host.emit('create_bot_room', {name:'房主'});
+    const { code } = host.last('room_joined');
+    host.emit('start_game');
+    h.run(`r=rooms['${code}']; Math.random=()=>${scenario === 'ignore' ? 0.5 : 0.1}`);
+    const timers = [...h.timers.keys()];
+    h.events.length = 0;
+    host.emit('table_prank', {target:1,kind:'tomato'});
+    assert.equal(h.events.at(-1).name, 'table_prank');
+    const added = [...h.timers.keys()].filter(id => !timers.includes(id));
+    if (scenario === 'ignore') { assert.deepEqual(added, []); continue; }
+    assert.equal(added.length, 1);
+    const id = added[0], timer = h.timers.get(id);
+    assert.equal(timer.delay, 1500);
+    if (scenario === 'reflect') {
+      h.fire(id);
+      assert.deepEqual([...h.timers.keys()], timers);
+      assert.deepEqual(h.events.map(e => [e.name,e.data.from,e.data.target,e.data.reflected]), [
+        ['table_prank',0,1,false], ['table_prank',1,0,true],
+      ]);
+      continue;
+    }
+    if (scenario === 'pause') h.run('pauseRoom(r); resumeRoom(r)');
+    if (scenario === 'finish') h.run('r.game.rankings=[0,2,4,1,3,5];finishGame(r);startRound(r)');
+    if (scenario === 'destroy') h.run('destroyRoom(r)');
+    if (scenario === 'offline') host.emit('disconnect');
+    if (scenario === 'replace') h.run("tablePrank(r,2,{target:1,kind:'tea'},false)");
+    assert.equal(h.timers.has(id), false);
+    h.events.length = 0;
+    timer.fn();
+    assert.deepEqual(h.events, []);
+  }
 });
