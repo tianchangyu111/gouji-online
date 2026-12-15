@@ -180,7 +180,7 @@ function scheduleNextRound(room, delay = 5000) {
 }
 
 function shouldContinueSeries(room) {
-  return room.seriesMode === 'unlimited' || room.seriesCompleted < 5;
+  return room.seriesMode === 'unlimited' || (room.seriesMode === 'five' && room.seriesCompleted < 5);
 }
 
 // 没有真人在线时暂停计时，有人回来再接着打。
@@ -336,7 +336,7 @@ function tablePrank(room, from, { target, kind, id }, reflected) {
 
   const hit = { ...event, expiresAt: now + 4000 };
   room.pendingPranks.set(target, hit);
-  if (recipient.isBot && Math.random() < 1 / 3) {
+  if (recipient.isBot && (room.seriesMode === 'single' || Math.random() < 1 / 3)) {
     hit.timer = setTimeout(() => tablePrank(room, target, { id: hit.id }, true), 1500);
   }
 }
@@ -2130,6 +2130,45 @@ function isBotSeat(room, seat) {
   return !!room?.players?.find(p => p.seat === seat && p.isBot);
 }
 
+function announceNaoji(room, seat, result) {
+  const who = getSeatPlayerName(room, seat);
+  const source = result.source === 'pool' ? '已出牌区' : result.sourceName + ' 手里';
+  const channel = io.to(room.code);
+  channel.emit('toast_msg', { msg: `${who} 发动孬急，从${source}摸到 ${cardText(result.card)}` });
+  channel.emit('sound_cue', { type: 'naoji', from: seat, source: result.fromSeat });
+  if (hasEquip(room, seat, 'zishujing')) {
+    channel.emit('toast_msg', { msg: `🍠 紫薯精附体：${who} 孬急得手！` });
+  }
+
+  for (const item of result.penalties || []) {
+    const targetName = getSeatPlayerName(room, item.target);
+    if (item.shielded) {
+      channel.emit('toast_msg', { msg: `🛡️ 预制护体：${who} 被${targetName}抓中，但免赔了` });
+    } else if (item.ok) {
+      const payer = item.honestPayer;
+      const note = payer == null ? '' : `队友${getSeatPlayerName(room, payer)}主动顶上，`;
+      channel.emit('toast_msg', { msg: `${note ? '🤝 老好人：' : ''}${who} 被${targetName}抓中，${note}赔出 ${cardText(item.card)}` });
+      channel.emit('sound_cue', { type: 'caught', from: item.target, source: payer ?? seat });
+    } else {
+      channel.emit('toast_msg', { msg: `${who} 被${targetName}抓中，但${item.msg.replace(/^.*?没有/, '没有')}` });
+    }
+  }
+}
+
+// 试玩时给真人实际反弹、抓牌的机会。只在普通回合穿插两轮互动，沿用相同的结算规则。
+function trialBotInteraction(room, seat) {
+  const game = room.game;
+  if (game.finished[0] || game.finished[seat] || game.canKaiDian >= 0 || game.activeBurns.some(Boolean)) return;
+  game.trialBotTurns = (game.trialBotTurns || 0) + 1;
+  const turn = game.trialBotTurns;
+  if (turn === 8 || turn === 48) {
+    tablePrank(room, seat, { target: 0, kind: turn === 8 ? 'tomato' : 'scallion' }, false);
+  } else if (turn === 20 || turn === 60) {
+    const result = processNaoji(room, seat);
+    if (result.ok) announceNaoji(room, seat, result);
+  }
+}
+
 function runBotStep(room) {
   if (!room?.game || room.state !== 'playing' || room.paused) return;
   const game = room.game;
@@ -2201,6 +2240,7 @@ function runBotStep(room) {
   }
 
   io.to(room.code).emit('sound_cue', { type: getSoundCueForLastAction(room, seat, result) });
+  if (room.seriesMode === 'single') trialBotInteraction(room, seat);
   scheduleTurnTimer(room);
   broadcastState(room);
 }
@@ -2266,10 +2306,13 @@ function finishGame(room) {
   const continueSeries = shouldContinueSeries(room);
   const nextRoundAt = continueSeries && room.players.length === 6 ? Date.now() + 5000 : 0;
   resolveRoundEffects(room);
-  settleDianTributes(room);
-  room.pendingTribute = computePendingTribute(room.game.rankings);
-  room.nextStarterSeat = room.game.rankings?.[5] ?? -1;
-  const equipGrant = grantConsolationEquipment(room);
+  let equipGrant = null;
+  if (room.seriesMode !== 'single') {
+    settleDianTributes(room);
+    room.pendingTribute = computePendingTribute(room.game.rankings);
+    room.nextStarterSeat = room.game.rankings?.[5] ?? -1;
+    equipGrant = grantConsolationEquipment(room);
+  }
   room.lastResult = {
     rankings: room.game.rankings,
     winningTeam: room.game.winningTeam,
@@ -2706,6 +2749,8 @@ io.on('connection', (socket) => {
     currentRoom = null;
     currentSeat = -1;
     if (!me) return;
+    // 试玩房只有一个真人。主动离桌立即回收，掉线仍走正常的暂停和重连流程。
+    if (room.seriesMode === 'single') return destroyRoom(room);
     me.offline = true;
     clearPranks(room, me.seat);
     if (room.state === 'waiting') {
@@ -2733,13 +2778,23 @@ io.on('connection', (socket) => {
     enterRoom(room, room.players[0]);
   });
 
-  on('create_bot_room', ({ name, seriesMode }) => {
+  function createBotRoom({ name, seriesMode }) {
     leaveCurrentRoom();
     const room = rooms[createRoom(socket.id, cleanName(name, '房主'))];
-    room.seriesMode = seriesMode === 'unlimited' ? 'unlimited' : 'five';
+    const trial = seriesMode === 'single';
+    room.seriesMode = trial ? 'single' : seriesMode === 'unlimited' ? 'unlimited' : 'five';
     fillBotsForRoom(room);
     enterRoom(room, room.players[0]);
+    if (trial) {
+      room.nextStarterSeat = 0;
+      return startRound(room);
+    }
     broadcastPlayers(room);
+  }
+  on('create_bot_room', createBotRoom);
+
+  on('leave_trial', () => {
+    if (rooms[currentRoom]?.seriesMode === 'single') leaveCurrentRoom();
   });
 
   on('join_room', ({ code, name }) => {
@@ -2888,33 +2943,7 @@ io.on('connection', (socket) => {
     const result = processNaoji(room, currentSeat);
     if (!result.ok) return socket.emit('error_msg', { msg: result.msg });
 
-    const who = room.players.find(p => p.seat === currentSeat)?.name || ('座位' + (currentSeat + 1));
-    const baseMsg = result.source === 'pool'
-      ? `${who} 发动孬急，从已出牌区摸到 ${cardText(result.card)}`
-      : `${who} 发动孬急，从 ${result.sourceName} 手里摸到 ${cardText(result.card)}`;
-    io.to(currentRoom).emit('toast_msg', { msg: baseMsg });
-    io.to(currentRoom).emit('sound_cue', { type: 'naoji', from: currentSeat, source: result.fromSeat });
-    if (hasEquip(room, currentSeat, 'zishujing')) {
-      io.to(currentRoom).emit('toast_msg', { msg: `🍠 紫薯精附体：${who} 孬急得手！` });
-    }
-
-    if (result.penalties && result.penalties.length) {
-      for (const item of result.penalties) {
-        const targetName = room.players.find(p => p.seat === item.target)?.name || ('座位' + (item.target + 1));
-        if (item.shielded) {
-          io.to(currentRoom).emit('toast_msg', { msg: `🛡️ 预制护体：${who} 被${targetName}抓中，但免赔了` });
-        } else if (item.ok && item.honestPayer != null) {
-          const honestName = room.players.find(p => p.seat === item.honestPayer)?.name || ('座位' + (item.honestPayer + 1));
-          io.to(currentRoom).emit('toast_msg', { msg: `🤝 老好人：${who} 被${targetName}抓中，队友${honestName}主动顶上，赔出 ${cardText(item.card)}` });
-          io.to(currentRoom).emit('sound_cue', { type: 'caught', from: item.target, source: item.honestPayer ?? currentSeat });
-        } else if (item.ok) {
-          io.to(currentRoom).emit('toast_msg', { msg: `${who} 被${targetName}抓中，赔出 ${cardText(item.card)}` });
-          io.to(currentRoom).emit('sound_cue', { type: 'caught', from: item.target, source: item.honestPayer ?? currentSeat });
-        } else {
-          io.to(currentRoom).emit('toast_msg', { msg: `${who} 被${targetName}抓中，但${item.msg.replace(/^.*?没有/, '没有')}` });
-        }
-      }
-    }
+    announceNaoji(room, currentSeat, result);
 
     if (maybeGameOver(room.game)) return finishGame(room);
     // A naoji penalty payout can empty someone's hand and finish them
@@ -3166,6 +3195,7 @@ io.on('connection', (socket) => {
   on('restart_game', () => {
     const room = rooms[currentRoom];
     if (!room || room.hostId !== socket.id || room.state !== 'gameover') return;
+    if (room.seriesMode === 'single') return createBotRoom({ name: room.players[0].name, seriesMode: 'single' });
     clearTimeout(room.seriesTimer);
     room.seriesTimer = null;
     room.seriesCompleted = 0;

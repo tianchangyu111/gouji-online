@@ -15,7 +15,7 @@ const pranks = (() => {
     tea: ['敬杯茶', '大佬，喝茶！', '#ffcf79'],
   };
   const icon = kind => `<svg aria-hidden="true" viewBox="0 0 64 64"><use href="/assets/props.svg#${kind}"/></svg>`;
-  let target = -1, round = null, readyAt = 0, latest = null, menuTimer, reflectTimer, demoTimer, veilTimer;
+  let target = -1, round = null, readyAt = 0, latest = null, menuTimer, reflectTimer, veilTimer;
   try { enabled.checked = localStorage.getItem('gouji.pranks') !== 'off'; } catch {}
   enabled.onchange = () => {
     try { localStorage.setItem('gouji.pranks', enabled.checked ? 'on' : 'off'); } catch {}
@@ -37,7 +37,6 @@ const pranks = (() => {
   function cancelEffects() {
     close();
     clearReflect();
-    clearTimeout(demoTimer);
     clearTimeout(veilTimer);
     veil.replaceChildren();
     layer.replaceChildren();
@@ -101,15 +100,7 @@ const pranks = (() => {
     if (!b || b.disabled || !available(target)) return;
     const kind = b.dataset.prank;
     close();
-    if (preview) {
-      const event = {kind, from:mySeat, target, roundNumber:round};
-      receive(event);
-      if (kind === 'tomato' || kind === 'scallion') {
-        obscured.add(event.target);
-        demoTimer = setTimeout(() => receive({...event, from:event.target, target:mySeat,
-          reflected:true, obscure:!obscured.has(mySeat)}), 1500);
-      }
-    } else if (socket.connected) {
+    if (socket?.connected) {
       socket.emit('table_prank', {kind, target});
     } else toast('正在重连，请稍后再试');
   };
@@ -202,7 +193,7 @@ const pranks = (() => {
     if (!currentState || roundNumber !== round || !Object.hasOwn(items,kind)) return;
     if (event.obscure) obscured.add(to);
     if (!enabled.checked) return;
-    if (from === mySeat && !reflected) readyAt = performance.now() + (preview ? 1500 : 5000);
+    if (from === mySeat && !reflected) readyAt = performance.now() + 5000;
     if (to === mySeat) {
       clearReflect();
       if (!reflected && (kind === 'tomato' || kind === 'scallion')) {

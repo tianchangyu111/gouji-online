@@ -362,6 +362,13 @@ body.at-table .club-scene,.at-table #rules .club-bottom {display:none}
 }
 .played-area:has(.played-group:only-child) .play-tag.plain{display:none}
 .club-paper[open] .club-bottom{margin-bottom:5px}
+#gameover #go-exit{background:#154449;color:#fcf5dc;box-shadow:inset 0 0 0 1px #e8c58277;margin-right:10px}
+@media(max-height:430px){
+  #gameover .go-card{padding:12px}
+  #go-title{font-size:20px;margin-bottom:8px}
+  #go-detail{font-size:13px;line-height:1.7;margin-bottom:12px}
+  #gameover button{padding:9px 20px}
+}
 @media(max-width:480px){
   .room-pill,#btn-fullscreen{display:none}
   .table-toolbar{padding:0 6px}.toolbar-tools{gap:3px}

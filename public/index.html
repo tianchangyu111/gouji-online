@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>够级 - 联网对战</title>
 <link rel="stylesheet" href="/table.css?v=20261214b">
-<link rel="stylesheet" href="/coast.css?v=20261214b">
+<link rel="stylesheet" href="/coast.css?v=20261215">
 <link rel="stylesheet" href="/pranks.css?v=20261214b">
 </head>
 <body>
@@ -37,7 +37,7 @@
     <button class="club-resume" id="btn-rejoin" onclick="doRejoin()" hidden></button>
     <div class="club-bottom">
       <button onclick="doCreateBotRoom()"><span class="mini-face face-2"></span>人机陪练</button>
-      <button onclick="startDemoGame()">试玩牌桌 <b>›</b></button>
+      <button data-trial onclick="doCreateBotRoom(true)" title="和 5 个人机打一局">试玩一局 <b>›</b></button>
     </div>
   </div>
 </div>
@@ -69,7 +69,8 @@
   <p>点「孬急」摸一张牌。有人在前后 2 秒点「抓」，你就可能要赔牌。点其他人的头像还能扔番茄、敲大葱、送花或敬茶。番茄和大葱能在 4 秒内反弹一次。</p>
   <h3>一局只挡一次</h3>
   <p>每局第一次被番茄或大葱击中，部分手牌会被遮住 2.5 秒，反弹回来的也算。之后只播动画。送花和敬茶不挡牌。可在设置中关闭整活。</p>
-  <div class="club-bottom"><button onclick="this.closest('dialog').close();startDemoWaiting()">预览等待房</button><button onclick="this.closest('dialog').close();startDemoGame()">试玩牌桌 ›</button></div>
+  <p>点「试玩一局」直接和 5 个人机开打。你先出牌，点头像就能整活。人机会自动反弹，也会主动扔道具和孬急。</p>
+  <div class="club-bottom"><button onclick="this.closest('dialog').close();startDemoWaiting()">预览等待房</button><button data-trial onclick="this.closest('dialog').close();doCreateBotRoom(true)">试玩一局 ›</button></div>
   <small id="server-origin-pill"></small>
 </dialog>
 
@@ -88,7 +89,7 @@
       <span class="room-pill" id="table-room">六人对战</span>
     </div>
     <div class="toolbar-tools">
-      <button class="toolbar-button" id="btn-preview-back" hidden onclick="endPreview()">退出试玩</button>
+      <button class="toolbar-button" id="btn-preview-back" hidden onclick="leaveTrial()">退出试玩</button>
       <button class="toolbar-button" id="btn-pranks" aria-controls="prank-box" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 64 64"><use href="/assets/props.svg#tomato"/></svg>整活</button>
       <button class="toolbar-button" id="btn-settings" aria-controls="game-settings" aria-expanded="false" onclick="toggleSettings()">设置</button>
       <div id="game-settings" hidden>
@@ -197,6 +198,7 @@
   <div class="go-card">
     <h2 id="go-title"></h2>
     <div class="go-detail" id="go-detail"></div>
+    <button id="go-exit" hidden onclick="leaveTrial()">回到大厅</button>
     <button id="go-btn" onclick="doRestart()">再 来 一 局</button>
   </div>
 </div>
@@ -210,7 +212,7 @@ const SUIT_COLORS = ['black','red','red','black'];
 const TEAM_A = [0,2,4], TEAM_B = [1,3,5];
 const RANK_LABELS = ['','头科','二科','三科','四科','二落','大落'];
 
-let preview = false;
+let previewWaiting = false;
 let socket = null;
 let mySeat = -1;
 let hostSeat = 0;
@@ -424,7 +426,7 @@ function connect() {
     if (session) socket.emit('rejoin', { ...session, takeover: true });
   });
   socket.on('disconnect', () => {
-    if (!preview) pranks.cancelEffects();
+    pranks.cancelEffects();
     submittingCards = false;
     toast('连接断开，正在重连…');
   });
@@ -450,18 +452,21 @@ function connect() {
   socket.on('host_seat', data => { hostSeat = data.hostSeat; });
 
   socket.on('room_joined', (data) => {
-    preview = false;
+    previewWaiting = false;
+    setTrialPending(false);
     if (data.code !== myRoom || data.seat !== mySeat || data.state === 'waiting') resetTable();
     myRoom = data.code;
     mySeat = data.seat;
     isHost = !!data.isHost;
     hostSeat = data.hostSeat;
-    saveSession({ code: data.code, token: data.token });
+    const trial = data.seriesMode === 'single';
+    saveSession({ code: data.code, token: data.token }, trial);
     document.getElementById('btn-rejoin').hidden = true;
     document.getElementById('gameover').classList.remove('show');
     if (data.rejoined) toast('已回到原来的座位');
     secretUnlocked = false;
     document.getElementById('secret-panel').hidden = true;
+    if (trial) return; // 服务端紧接着就会发牌，跳过等待房。
     syncSeriesMode(data.seriesMode);
     showWaiting(data.code, data.players);
   });
@@ -485,6 +490,7 @@ function connect() {
   });
 
   socket.on('game_state', (state) => {
+    if (!myRoom) return; // 退出试玩时可能还有在途消息。
     const sameRound = currentState?.roundNumber === state.roundNumber
       && currentState.pendingReturnTask?.itemId === state.pendingReturnTask?.itemId;
     currentState = state;
@@ -504,7 +510,7 @@ function connect() {
   });
 
   socket.on('game_over', (data) => {
-    showGameOver(data);
+    if (myRoom) showGameOver(data);
   });
 
   socket.on('back_to_lobby', (data) => {
@@ -515,6 +521,7 @@ function connect() {
   });
 
   socket.on('error_msg', (data) => {
+    setTrialPending(false);
     submittingCards = false;
     playCaughtSound();
     toast(data.msg);
@@ -557,8 +564,9 @@ const SESSION_KEY = 'gouji.session';
 function readSession(store) {
   try { return JSON.parse(store.getItem(SESSION_KEY)); } catch (_) { return null; }
 }
-function saveSession(session) {
-  for (const store of [sessionStorage, localStorage]) {
+function saveSession(session, tabOnly = false) {
+  // 试玩可刷新续局，保留大厅原有的朋友房回桌入口。
+  for (const store of tabOnly ? [sessionStorage] : [sessionStorage, localStorage]) {
     try { store.setItem(SESSION_KEY, JSON.stringify(session)); } catch (_) {}
   }
 }
@@ -594,10 +602,19 @@ function doCreate() {
   socket.emit('create_room', { name, seriesMode: document.getElementById('series-mode').value });
 }
 
-function doCreateBotRoom() {
-  const name = document.getElementById('input-name').value.trim() || '房主';
+function setTrialPending(pending) {
+  for (const button of document.querySelectorAll('[data-trial]')) button.disabled = pending;
+}
+
+function doCreateBotRoom(trial = false) {
+  const name = document.getElementById('input-name').value.trim() || (trial ? '玩家' : '房主');
   if (!socket) connect();
-  socket.emit('create_bot_room', { name, seriesMode: document.getElementById('series-mode').value });
+  if (trial) {
+    setTrialPending(true);
+    if (!socket.connected) toast('正在连接牌桌…');
+  }
+  const seriesMode = trial ? 'single' : document.getElementById('series-mode').value;
+  socket.emit('create_bot_room', { name, seriesMode });
 }
 
 function doJoin() {
@@ -613,6 +630,7 @@ function doStart() {
 }
 
 function doRestart() {
+  if (!socket?.connected) return toast('正在重连，请稍后再试');
   const goBtn = document.getElementById('go-btn');
   if (!isHost) {
     toast('只有房主可以再来一局');
@@ -640,27 +658,33 @@ async function copyRoomCode() {
   }
 }
 
+function leaveTrial() {
+  if (currentState?.seriesMode !== 'single') return;
+  if (socket?.connected) socket.emit('leave_trial');
+  clearSession();
+  endPreview();
+  restoreSession();
+}
+
 function endPreview() {
-  preview = false;
+  previewWaiting = false;
   resetTable();
   mySeat = -1;
   myRoom = '';
   isHost = false;
+  document.getElementById('secret-panel').hidden = true;
+  document.getElementById('toast').classList.remove('show');
   document.getElementById('waiting').style.display = 'none';
   document.getElementById('lobby').style.display = '';
 }
 
 function showWaiting(code, players) {
-  document.getElementById('waiting-back').hidden = !preview;
-  document.getElementById('waiting-series-mode').disabled = preview || !isHost;
+  document.getElementById('waiting-back').hidden = !previewWaiting;
+  document.getElementById('waiting-series-mode').disabled = previewWaiting || !isHost;
   document.getElementById('lobby').style.display = 'none';
   document.getElementById('waiting').style.display = 'flex';
   document.getElementById('room-code-display').textContent = code;
   renderPlayerList(players);
-}
-
-function makeDemoCard(id, rank, suit, tributeReceived = false) {
-  return { id, rank, suit, tributeReceived };
 }
 
 function previewName() {
@@ -668,7 +692,7 @@ function previewName() {
 }
 
 function startDemoWaiting() {
-  preview = true;
+  previewWaiting = true;
   mySeat = 0;
   myRoom = '1234';
   isHost = true;
@@ -678,79 +702,6 @@ function startDemoWaiting() {
     { seat: 2, name: '小陈' },
     { seat: 4, name: '小梁' }
   ]);
-}
-
-function startDemoGame() {
-  preview = true;
-  mySeat = 0;
-  myRoom = '1234';
-  isHost = true;
-  const myName = previewName();
-  const state = {
-    mySeat: 0,
-    currentPlayer: 0,
-    roundNumber: 3,
-    playedPoolCount: 34,
-    turnEndsAt: Date.now() + 20000,
-    returnEndsAt: null,
-    pendingReturnTask: null,
-    canPlay: true,
-    canPass: false,
-    canYield: false,
-    canGrab: true,
-    canKaiDian: -1,
-    canNormalFour: false,
-    canPeek: true,
-    canJiangThrow: true,
-    canStrategist: false,
-    tablePlay: { player: 1, cards: [makeDemoCard('p1', 11, 2), makeDemoCard('p2', 11, 1)] },
-    players: [
-      { seat: 0, name: myName },
-      { seat: 1, name: '阿勇' },
-      { seat: 2, name: '小陈' },
-      { seat: 3, name: '大成' },
-      { seat: 4, name: '小梁' },
-      { seat: 5, name: '老张' }
-    ],
-    handCounts: [14, null, null, null, null, null],
-    finished: [false, false, false, false, false, false],
-    playerActions: {
-      1: { type: 'play', cards: [makeDemoCard('p1', 11, 2), makeDemoCard('p2', 11, 1)] },
-      2: { type: 'play', cards: [makeDemoCard('p3', 10, 0)] },
-      5: { type: 'pass' }
-    },
-    naojiUses: [0, 0, 0, 0, 0, 0],
-    naojiMax: [5, 5, 5, 5, 5, 5],
-    peekUses: [0, 0, 0, 0, 0, 0],
-    peekMax: [0, 0, 0, 0, 0, 0],
-    jiangThrowUses: [0, 0, 0, 0, 0, 0],
-    jiangThrowMax: [0, 0, 0, 0, 0, 0],
-    dianSkipStreak: [0, 0, 0, 0, 0, 0],
-    dianTributeDebt: [0, 0, 0, 0, 0, 0],
-    burnTributeDebt: [0, 0, 0, 0, 0, 0],
-    tributeLog: [],
-    buySanLog: [],
-    myHand: [
-      makeDemoCard('h1', 16, 0),
-      makeDemoCard('h2', 17, 0),
-      makeDemoCard('h3', 15, 0),
-      makeDemoCard('h4', 15, 1),
-      makeDemoCard('h5', 14, 0),
-      makeDemoCard('h6', 14, 1),
-      makeDemoCard('h7', 13, 0),
-      makeDemoCard('h8', 13, 1),
-      makeDemoCard('h9', 12, 2),
-      makeDemoCard('h10', 11, 0),
-      makeDemoCard('h11', 10, 1),
-      makeDemoCard('h12', 10, 2),
-      makeDemoCard('h13', 9, 1),
-      makeDemoCard('h14', 8, 3)
-    ]
-  };
-  currentState = state;
-  selectedCards = [];
-  showGame(state);
-  toast('试玩中，点头像体验整活');
 }
 
 function renderPlayerList(players) {
@@ -789,7 +740,7 @@ function renderPlayerList(players) {
 
 function renderHandStatus(state) {
   document.getElementById('hand-card-count').textContent = `${state.myHand?.length || 0} 张`;
-  document.getElementById('table-room').textContent = myRoom ? `房间 ${myRoom}` : '六人对战';
+  document.getElementById('table-room').textContent = state.seriesMode === 'single' ? '试玩 · 5 人机' : `房间 ${myRoom}`;
   document.getElementById('hand-tip').textContent = window.matchMedia('(max-width: 600px), (max-height: 600px)').matches
     ? '左右滑动看牌 · 点数量整组选牌'
     : '点数量整组选牌 · Enter 出牌 · Esc 清空';
@@ -842,7 +793,7 @@ let _lastShownRound = 0;
 
 function showGame(state) {
   document.body.classList.add('at-table');
-  document.getElementById('btn-preview-back').hidden = !preview;
+  document.getElementById('btn-preview-back').hidden = state.seriesMode !== 'single';
   pranks.sync(state);
   document.getElementById('lobby').style.display = 'none';
   document.getElementById('waiting').style.display = 'none';
@@ -1495,7 +1446,6 @@ document.addEventListener('pointerup', stopDragSelect);
 document.addEventListener('pointercancel', stopDragSelect);
 
 function submitCards(event, mode) {
-  if (preview) return toast('试玩可选牌、整活。出牌请开人机陪练或朋友局');
   if (submittingCards || !currentState || currentState.ended) return;
   if (!socket?.connected) return toast('正在重连，请稍后再试');
   // 服务端确认后 game_state 会移除打出的牌，压不住时保留选牌以便修改。
@@ -1550,7 +1500,6 @@ function skipBuyFour() {
 }
 
 function doPass() {
-  if (preview) return toast('正式对局才能过牌');
   socket.emit('pass');
   clearSelection();
 }
@@ -1595,12 +1544,10 @@ function renderTimer(state) {
 }
 
 function doNaoji() {
-  if (preview) return pranks.skill({type:'naoji',from:mySeat,source:3});
   socket.emit('naoji');
 }
 
 function doGrab() {
-  if (preview) return pranks.skill({type:'caught',from:mySeat,source:2});
   socket.emit('grab');
 }
 
@@ -1679,6 +1626,11 @@ function showGameOver(data) {
   goBtn.textContent = '再 来 一 局';
   goBtn.style.display = isHost ? '' : 'none';
   document.getElementById('gameover').classList.add('show');
+  document.getElementById('go-exit').hidden = data.seriesMode !== 'single';
+  if (data.seriesMode === 'single') {
+    goBtn.textContent = '再来一局';
+    return;
+  }
   const progress = data.seriesMode === 'unlimited' ? `连续对局 · 已完成 ${data.seriesCompleted} 局` : `五局连打 · ${data.seriesCompleted || 1}/5 局`;
   const baseDetail = detail.trim() + '\n\n' + progress;
   if (data.nextRoundDelayMs) {
@@ -1822,7 +1774,7 @@ document.getElementById('input-code').addEventListener('keydown', e => { if (e.k
 document.getElementById('input-name').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('input-code').focus(); });
 </script>
 <script src="/fx.js?v=20261214b"></script>
-<script src="/pranks.js?v=20261214b"></script>
+<script src="/pranks.js?v=20261215"></script>
 <script>if (!mountLandscapeShell()) restoreSession();</script>
 
 </body>

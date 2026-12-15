@@ -643,3 +643,87 @@ test('bot reflections are delayed, optional, and cancelled with the interaction 
     assert.deepEqual(h.events, []);
   }
 });
+
+test('一键试玩直接发牌，真人先出，整活有效，退出清理房间和定时器', () => {
+  const h = harness(), host = h.socket('host');
+  host.emit('create_bot_room', { name: '试玩玩家', seriesMode: 'single' });
+  const { code } = host.last('room_joined');
+  h.run(`r=rooms['${code}']`);
+  const state = host.last('game_state');
+  assert.equal(state.seriesMode, 'single');
+  assert.equal(state.mySeat, 0);
+  assert.equal(state.players.filter(p => p.isBot).length, 5);
+  assert.equal(state.myHand.length, 54);
+  for (let i = 0; i < 6 && host.last('game_state').hasPendingBuyFour; i++) {
+    if (host.last('game_state').pendingBuyFourTask) host.emit('skip_buy_four');
+    else h.fire(h.run('r.botTimer'));
+  }
+  const turn = host.last('game_state');
+  assert.equal(turn.currentPlayer, 0);
+  const card = turn.myHand.find(c => c.rank >= 5 && c.rank <= 14);
+  host.emit('play_cards', { cardIds: [card.id] });
+  assert.equal(host.last('game_state').myHand.length, 53);
+  assert.ok(h.timers.has(h.run('r.botTimer')));
+  host.emit('table_prank', { target: 1, kind: 'tomato' });
+  const hit = h.events.at(-1);
+  assert.equal(hit.name, 'table_prank');
+  assert.equal(hit.data.obscure, true);
+  h.fire(h.run('r.pendingPranks.get(1).timer'));
+  const reply = h.events.at(-1).data;
+  assert.equal(reply.reflected, true);
+  assert.equal(reply.target, 0);
+  assert.equal(reply.obscure, true);
+  host.emit('leave_trial');
+  assert.equal(host.joined.has(code), false);
+  assert.equal(h.run('rooms[r.code]'), undefined);
+  assert.equal(h.timers.size, 0);
+});
+
+test('试玩可断线重连，打完一局后停止，手动再来直接开打', () => {
+  const h = harness(), host = h.socket('host');
+  host.emit('create_bot_room', { seriesMode: 'single' });
+  const { code, token } = host.last('room_joined');
+  h.run(`r=rooms['${code}']`);
+  host.emit('disconnect');
+  const back = h.socket('back');
+  back.emit('rejoin', { code, token });
+  assert.deepEqual(back.last('game_state').myHand, host.last('game_state').myHand);
+  for (let i = 0; i < 1200 && h.run('r.state') === 'playing'; i++) {
+    h.fire(h.run('r.botTimer || r.turnTimer'));
+  }
+  const result = h.events.find(e => e.id === code && e.name === 'game_over')?.data;
+  assert.equal(result?.rankings.length, 6);
+  assert.equal(result.nextRoundDelayMs, 0);
+  assert.ok(h.events.some(e => e.name === 'table_prank' && e.data.target === 0 && !e.data.reflected));
+  assert.ok(h.events.some(e => e.name === 'sound_cue' && e.data.type === 'naoji' && e.data.from !== 0));
+  assert.equal(h.timers.size, 0);
+  back.emit('disconnect');
+  const returning = h.socket('returning');
+  returning.emit('rejoin', { code, token });
+  assert.equal(returning.last('game_over').nextRoundDelayMs, 0);
+  assert.equal(h.timers.size, 0);
+  h.events.length = 0;
+  returning.emit('restart_game');
+  const next = returning.last('game_state');
+  assert.equal(next?.seriesMode, 'single');
+  assert.equal(next.players.filter(p => p.isBot).length, 5);
+  assert.equal(next.myHand.length, 54);
+  assert.deepEqual(next.obscuredSeats, []);
+  assert.equal(h.run('Object.keys(rooms).length'), 1);
+});
+
+test('普通人机陪练仍需手动开局，退出试玩事件不影响陪练和朋友房', () => {
+  for (const [event, seriesMode] of [['create_bot_room', 'five'], ['create_bot_room', 'unlimited'], ['create_room', 'single']]) {
+    const h = harness(), host = h.socket('host');
+    host.emit(event, { seriesMode });
+    const { code } = host.last('room_joined');
+    host.emit('leave_trial');
+    assert.ok(host.joined.has(code));
+    assert.equal(h.run(`rooms['${code}'].state`), 'waiting');
+    assert.equal(host.last('game_state'), undefined);
+    if (event === 'create_bot_room') {
+      host.emit('start_game');
+      assert.equal(host.last('game_state').seriesMode, seriesMode);
+    }
+  }
+});
